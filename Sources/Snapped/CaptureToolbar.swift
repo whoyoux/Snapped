@@ -84,16 +84,6 @@ private struct CaptureToolbarView: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            Button { toolbar.close() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(.white.opacity(0.12)))
-            }
-            .buttonStyle(.plain)
-            .help("Close (Esc)")
-            .padding(.trailing, 6)
-
             ToolButton(icon: "display", title: "Full Screen", help: "Capture Entire Screen" + HotKeys.hint(for: .captureFullScreen)) {
                 toolbar.run { Screenshot.capture(.fullScreen) }
             }
