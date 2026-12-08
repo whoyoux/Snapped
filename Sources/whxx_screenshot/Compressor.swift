@@ -126,16 +126,15 @@ enum Compressor {
         await withTaskGroup(of: Void.self) { group in
             for (i, pair) in pairs.map(IOPair.init).enumerated() {
                 group.addTask {
-                    let output = pair.output, input = pair.input
                     await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                        input.requestMediaDataWhenReady(on: DispatchQueue(label: "whxx.compress.\(i)")) {
-                            while input.isReadyForMoreMediaData {
-                                if let buffer = output.copyNextSampleBuffer() {
-                                    if !input.append(buffer) {
-                                        input.markAsFinished(); cont.resume(); return
+                        pair.input.requestMediaDataWhenReady(on: DispatchQueue(label: "whxx.compress.\(i)")) {
+                            while pair.input.isReadyForMoreMediaData {
+                                if let buffer = pair.output.copyNextSampleBuffer() {
+                                    if !pair.input.append(buffer) {
+                                        pair.input.markAsFinished(); cont.resume(); return
                                     }
                                 } else {
-                                    input.markAsFinished(); cont.resume(); return
+                                    pair.input.markAsFinished(); cont.resume(); return
                                 }
                             }
                         }
