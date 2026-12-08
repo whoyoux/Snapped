@@ -46,8 +46,8 @@ While recording, the area gets a red dashed border with a **Stop** button and ti
 ## Settings
 
 - output folder (default `~/Pictures/Screenshots`), auto-copy to clipboard, sounds, history length
-- recording: 30/60 fps, cursor, system audio, microphone
-- launch at login
+- recording: 30/60 fps, cursor, mouse clicks (on by default), system audio, microphone
+- launch at login (on by default)
 
 ## Building from source
 

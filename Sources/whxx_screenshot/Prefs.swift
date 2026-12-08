@@ -7,6 +7,8 @@ enum Prefs {
     static let historyLimit = "historyLimit"
     static let recordFPS = "recordFPS"
     static let recordShowsCursor = "recordShowsCursor"
+    static let recordShowsClicks = "recordShowsClicks"
+    static let launchAtLogin = "launchAtLogin"
     static let recordSystemAudio = "recordSystemAudio"
     static let recordMicrophone = "recordMicrophone"
 
@@ -22,6 +24,8 @@ enum Prefs {
             historyLimit: 300,
             recordFPS: 30,
             recordShowsCursor: true,
+            recordShowsClicks: true,
+            launchAtLogin: true,
             recordSystemAudio: false,
             recordMicrophone: false,
             Updater.autoCheckKey: true,

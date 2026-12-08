@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         statusBar = StatusBarController()
         HotKeys.shared.registerAll()
+        LoginItem.applyPreference()
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { Updater.shared.checkInBackgroundIfDue() }
 
         // When the last window closes, drop the Dock icon – only the menu bar item remains.

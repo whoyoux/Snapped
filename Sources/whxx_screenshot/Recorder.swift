@@ -95,6 +95,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         cfg.height = Int(h) & ~1
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(15, d.integer(forKey: Prefs.recordFPS))))
         cfg.showsCursor = d.bool(forKey: Prefs.recordShowsCursor)
+        cfg.showMouseClicks = cfg.showsCursor && d.bool(forKey: Prefs.recordShowsClicks)
         cfg.capturesAudio = d.bool(forKey: Prefs.recordSystemAudio)
         cfg.excludesCurrentProcessAudio = true
         cfg.captureMicrophone = micAllowed

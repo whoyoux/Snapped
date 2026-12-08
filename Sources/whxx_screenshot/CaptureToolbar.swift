@@ -73,6 +73,7 @@ private struct CaptureToolbarView: View {
     @AppStorage(Prefs.playSound) private var playSound = true
     @AppStorage(Prefs.folderPath) private var folderPath = Prefs.defaultFolder
     @AppStorage(Prefs.recordShowsCursor) private var showsCursor = true
+    @AppStorage(Prefs.recordShowsClicks) private var showsClicks = true
     @AppStorage(Prefs.recordMicrophone) private var microphone = false
     @AppStorage(Prefs.recordSystemAudio) private var systemAudio = false
     @AppStorage(Prefs.recordFPS) private var fps = 30
@@ -140,6 +141,8 @@ private struct CaptureToolbarView: View {
             }
             Section("Recording") {
                 Toggle("Show Mouse Pointer", isOn: $showsCursor)
+                Toggle("Show Mouse Clicks", isOn: $showsClicks)
+                    .disabled(!showsCursor)
                 Toggle("Record Microphone", isOn: $microphone)
                 Toggle("Record System Audio", isOn: $systemAudio)
                 Picker("Frame Rate", selection: $fps) {

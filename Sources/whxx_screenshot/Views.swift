@@ -160,12 +160,13 @@ struct SettingsView: View {
     @AppStorage(Prefs.historyLimit) private var historyLimit = 300
     @AppStorage(Prefs.recordFPS) private var fps = 30
     @AppStorage(Prefs.recordShowsCursor) private var showsCursor = true
+    @AppStorage(Prefs.recordShowsClicks) private var showsClicks = true
     @AppStorage(Prefs.recordSystemAudio) private var systemAudio = false
     @AppStorage(Prefs.recordMicrophone) private var microphone = false
     @ObservedObject private var hotKeys = HotKeys.shared
     @AppStorage(Updater.autoCheckKey) private var autoCheckUpdates = true
 
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @AppStorage(Prefs.launchAtLogin) private var launchAtLogin = true
     @State private var systemDisabled = SystemShortcuts.areDisabled
     @State private var hasScreenAccess = CGPreflightScreenCaptureAccess()
 
@@ -191,6 +192,8 @@ struct SettingsView: View {
                     Text("60 fps").tag(60)
                 }
                 Toggle("Show cursor", isOn: $showsCursor)
+                Toggle("Show mouse clicks", isOn: $showsClicks)
+                    .disabled(!showsCursor)
                 Toggle("System audio", isOn: $systemAudio)
                 Toggle("Microphone", isOn: $microphone)
             }
@@ -238,8 +241,7 @@ struct SettingsView: View {
                 Toggle("Automatically check for updates", isOn: $autoCheckUpdates)
                 Toggle("Launch at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, on in
-                        do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
-                        catch { launchAtLogin = SMAppService.mainApp.status == .enabled }
+                        LoginItem.set(on)
                     }
             }
         }
