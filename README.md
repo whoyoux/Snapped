@@ -4,8 +4,6 @@
 
 A lightweight macOS menu bar app that replaces the built-in screenshot tool.
 
-*Formerly whxx_screenshot – updating from it renames the app to Snapped automatically; settings and permissions are kept.*
-
 - **Screenshots and screen recordings of a selected area** – no floating thumbnail, no delay.
 - **Saved straight to your folder and copied to the clipboard** – the clipboard always gets a lossless PNG.
 - **Small files, same quality, open anywhere** – screenshots are saved as JPEG, recordings are re-encoded to
