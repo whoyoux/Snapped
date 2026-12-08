@@ -18,6 +18,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     private var startedAt: Date?
     private var timer: Timer?
     private var overlay: RecordingOverlay?
+    private var clickOverlay: ClickOverlay?
 
     /// Start recording a selected area, or stop the current recording.
     func toggle(delay: TimeInterval = 0) {
@@ -75,12 +76,27 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         }
         let micAllowed = wantsMic && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
 
+        // Click highlights are drawn in our own transparent window, which must be on screen before we
+        // query shareable content so it can be let through the filter below.
+        let wantsClicks = d.bool(forKey: Prefs.recordShowsCursor) && d.bool(forKey: Prefs.recordShowsClicks)
+        let clickWindowID: CGWindowID? = await MainActor.run {
+            guard wantsClicks else { return nil }
+            let screen = NSScreen.screens.first {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == sel.displayID
+            } ?? NSScreen.main!
+            let o = ClickOverlay(frame: screen.frame)
+            self.clickOverlay = o
+            return o.windowID
+        }
+
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == sel.displayID }) ?? content.displays.first else {
             throw RecorderError.noDisplay
         }
         let me = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-        let filter = SCContentFilter(display: display, excludingApplications: me, exceptingWindows: [])
+        let clickWindows = content.windows.filter { $0.windowID == clickWindowID }
+        if clickWindowID != nil && clickWindows.isEmpty { NSLog("whxx: click overlay window not found in shareable content") }
+        let filter = SCContentFilter(display: display, excludingApplications: me, exceptingWindows: clickWindows)
 
         let cfg = SCStreamConfiguration()
         cfg.sourceRect = sel.rect
@@ -95,7 +111,6 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         cfg.height = Int(h) & ~1
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(15, d.integer(forKey: Prefs.recordFPS))))
         cfg.showsCursor = d.bool(forKey: Prefs.recordShowsCursor)
-        cfg.showMouseClicks = cfg.showsCursor && d.bool(forKey: Prefs.recordShowsClicks)
         cfg.capturesAudio = d.bool(forKey: Prefs.recordSystemAudio)
         cfg.excludesCurrentProcessAudio = true
         cfg.captureMicrophone = micAllowed
@@ -131,6 +146,8 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         timer?.invalidate()
         overlay?.close()
         overlay = nil
+        clickOverlay?.close()
+        clickOverlay = nil
         Task {
             if let out = output { try? s.removeRecordingOutput(out) }
             try? await s.stopCapture()
@@ -154,13 +171,27 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         timer?.invalidate()
         overlay?.close()
         overlay = nil
-        state = .idle
+        clickOverlay?.close()
+        clickOverlay = nil
 
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-        if size > 0 {
-            Feedback.finished(url, sound: Feedback.tink)
-        } else {
+        guard size > 0 else {
             try? FileManager.default.removeItem(at: url)
+            state = .idle
+            return
+        }
+        guard Prefs.d.bool(forKey: Prefs.compressRecordings) else {
+            state = .idle
+            Feedback.finished(url, sound: Feedback.tink)
+            return
+        }
+        // Stay in .finishing (menu bar shows a progress icon) while the file is being compressed.
+        Task {
+            await Compressor.compressVideo(at: url)
+            await MainActor.run {
+                self.state = .idle
+                Feedback.finished(url, sound: Feedback.tink)
+            }
         }
     }
 
@@ -168,6 +199,8 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         timer?.invalidate()
         overlay?.close()
         overlay = nil
+        clickOverlay?.close()
+        clickOverlay = nil
         stream = nil
         output = nil
         if let url = fileURL { try? FileManager.default.removeItem(at: url) }

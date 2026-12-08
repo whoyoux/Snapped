@@ -113,17 +113,22 @@ final class StatusBarController: NSObject {
         Recorder.shared.$state
             .combineLatest(Recorder.shared.$elapsedText)
             .receive(on: RunLoop.main)
-            .sink { [weak self] state, text in self?.update(recording: state == .recording, text: text) }
+            .sink { [weak self] state, text in self?.update(state: state, text: text) }
             .store(in: &cancellables)
     }
 
-    private func update(recording: Bool, text: String) {
+    private func update(state: Recorder.State, text: String) {
         guard let button = item.button else { return }
-        let image = NSImage(systemSymbolName: recording ? "stop.circle.fill" : "camera.viewfinder",
-                            accessibilityDescription: recording ? "Stop recording" : "whxx_screenshot")
+        let symbol: String
+        switch state {
+        case .recording: symbol = "stop.circle.fill"
+        case .finishing: symbol = "hourglass"
+        default: symbol = "camera.viewfinder"
+        }
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "whxx_screenshot")
         image?.isTemplate = true
         button.image = image
-        button.title = recording ? " \(text)" : ""
+        button.title = state == .recording ? " \(text)" : (state == .finishing ? " Saving…" : "")
     }
 
     @objc private func clicked() {

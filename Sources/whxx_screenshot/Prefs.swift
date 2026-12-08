@@ -9,6 +9,8 @@ enum Prefs {
     static let recordShowsCursor = "recordShowsCursor"
     static let recordShowsClicks = "recordShowsClicks"
     static let launchAtLogin = "launchAtLogin"
+    static let screenshotFormat = "screenshotFormat"
+    static let compressRecordings = "compressRecordings"
     static let recordSystemAudio = "recordSystemAudio"
     static let recordMicrophone = "recordMicrophone"
 
@@ -26,6 +28,8 @@ enum Prefs {
             recordShowsCursor: true,
             recordShowsClicks: true,
             launchAtLogin: true,
+            screenshotFormat: "avif",
+            compressRecordings: true,
             recordSystemAudio: false,
             recordMicrophone: false,
             Updater.autoCheckKey: true,

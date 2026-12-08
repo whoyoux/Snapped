@@ -56,16 +56,26 @@ final class Library: ObservableObject {
 }
 
 enum Clipboard {
-    /// Images go to the clipboard as PNG data, recordings as a file reference.
+    /// Images go to the clipboard as PNG data (decoded from AVIF/HEIC if needed), recordings as a file reference.
     static func copy(_ url: URL) {
+        if url.isVideo {
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.writeObjects([url as NSURL])
+        } else if url.pathExtension.lowercased() == "png", let data = try? Data(contentsOf: url) {
+            copyPNG(data)
+        } else if let image = NSImage(contentsOf: url),
+                  let tiff = image.tiffRepresentation,
+                  let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            copyPNG(png)
+        }
+    }
+
+    static func copyPNG(_ data: Data) {
         let pb = NSPasteboard.general
         pb.clearContents()
-        if url.isVideo {
-            pb.writeObjects([url as NSURL])
-        } else if let data = try? Data(contentsOf: url) {
-            pb.setData(data, forType: .png)
-            if let tiff = NSImage(data: data)?.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
-        }
+        pb.setData(data, forType: .png)
+        if let tiff = NSImage(data: data)?.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
     }
 }
 
