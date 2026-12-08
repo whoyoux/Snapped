@@ -80,6 +80,7 @@ private struct CaptureToolbarView: View {
     @AppStorage(Prefs.recordMicrophone) private var microphone = false
     @AppStorage(Prefs.recordSystemAudio) private var systemAudio = false
     @AppStorage(Prefs.recordFPS) private var fps = 30
+    @State private var optionsHover = false
 
     var body: some View {
         HStack(spacing: 2) {
@@ -130,41 +131,70 @@ private struct CaptureToolbarView: View {
 
     private var optionsMenu: some View {
         Menu {
-            Section("Save to") {
-                Text((folderPath as NSString).abbreviatingWithTildeInPath)
-                Button("Choose Folder…") {
+            Section("Save to \((folderPath as NSString).abbreviatingWithTildeInPath)") {
+                Button("Choose Folder…", systemImage: "folder.badge.gearshape") {
                     toolbar.close()
                     Task { Prefs.chooseFolder() }
                 }
-                Button("Open Folder") { toolbar.run { NSWorkspace.shared.open(Prefs.folderURL) } }
+                Button("Open Folder", systemImage: "folder") { toolbar.run { NSWorkspace.shared.open(Prefs.folderURL) } }
             }
             Section("Options") {
-                Toggle("Copy to Clipboard", isOn: $copyToClipboard)
-                Toggle("Play Sounds", isOn: $playSound)
+                Toggle("Copy to Clipboard", systemImage: "doc.on.clipboard", isOn: $copyToClipboard)
+                Toggle("Play Sounds", systemImage: "speaker.wave.2", isOn: $playSound)
             }
             Section("Recording") {
-                Toggle("Show Mouse Pointer", isOn: $showsCursor)
-                Toggle("Show Mouse Clicks", isOn: $showsClicks)
+                Toggle("Show Mouse Pointer", systemImage: "cursorarrow", isOn: $showsCursor)
+                Toggle("Show Mouse Clicks", systemImage: "cursorarrow.click.2", isOn: $showsClicks)
                     .disabled(!showsCursor)
-                Toggle("Record Microphone", isOn: $microphone)
-                Toggle("Record System Audio", isOn: $systemAudio)
-                Picker("Frame Rate", selection: $fps) {
+                Toggle("Record Microphone", systemImage: "mic", isOn: $microphone)
+                Toggle("Record System Audio", systemImage: "speaker.badge.exclamationmark", isOn: $systemAudio)
+                Picker("Frame Rate", systemImage: "film.stack", selection: $fps) {
                     Text("30 fps").tag(30)
                     Text("60 fps").tag(60)
                 }
             }
             Divider()
-            Button("History…") { toolbar.run { Windows.showHistory() } }
-            Button("Settings…") { toolbar.run { Windows.showSettings() } }
-            Button("Check for Updates…") { toolbar.run { Windows.checkForUpdates() } }
+            Button("History…", systemImage: "clock.arrow.circlepath") { toolbar.run { Windows.showHistory() } }
+            Button("Settings…", systemImage: "gearshape") { toolbar.run { Windows.showSettings() } }
+            Button("Check for Updates…", systemImage: "arrow.triangle.2.circlepath") {
+                toolbar.run { Windows.checkForUpdates() }
+            }
         } label: {
-            Text("Options  \(Image(systemName: "chevron.down"))")
-                .font(.system(size: 12, weight: .medium))
+            ToolLabel(icon: "slider.horizontal.3", title: "Options", chevron: true, hover: optionsHover)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .padding(.horizontal, 6)
+        .onHover { optionsHover = $0 }
+        .help("Save location, clipboard, sounds and recording options")
+    }
+}
+
+/// Icon + caption tile shared by the toolbar buttons and the Options menu. Big hit area, hover highlight.
+private struct ToolLabel: View {
+    let icon: String
+    let title: String
+    var chevron = false
+    let hover: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .regular))
+                .symbolRenderingMode(.hierarchical)
+                .frame(height: 24)
+            HStack(spacing: 3) {
+                Text(title)
+                if chevron { Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
+            }
+            .font(.system(size: 10, weight: .medium))
+            .lineLimit(1)
+        }
+        .foregroundStyle(.primary)
+        .frame(width: 78, height: 52)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(hover ? 0.14 : 0)))
+        .contentShape(Rectangle())
     }
 }
 
@@ -177,21 +207,11 @@ private struct ToolButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 20, weight: .regular))
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(height: 24)
-                Text(title)
-                    .font(.system(size: 10, weight: .medium))
-                    .lineLimit(1)
-            }
-            .frame(width: 78, height: 52)
-            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(hover ? 0.14 : 0)))
-            .contentShape(Rectangle())
+            ToolLabel(icon: icon, title: title, hover: hover)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .help(help)
     }
 }
+
