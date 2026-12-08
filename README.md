@@ -18,7 +18,7 @@ Grab the latest signed & notarized `.dmg` from [Releases](https://github.com/who
 
 ## Capture toolbar
 
-Click the menu bar icon (or press ⌘⇧5) to open a floating toolbar, just like the macOS Screenshot app:
+Click the menu bar icon (or press ⌘⇧5 by default) to open a floating toolbar, just like the macOS Screenshot app:
 
 **Full Screen · Window · Area** (screenshot) | **Record Screen · Record Area** | **Options** (save folder, clipboard, sounds, mouse pointer, microphone, system audio, frame rate).
 
@@ -38,6 +38,10 @@ It also checks automatically once a day (can be turned off in Settings).
 | ⌘⇧4 | Capture a selected area (Space = window mode, Esc = cancel) |
 | ⌘⇧3 | Capture the full screen (the one under the cursor) |
 | ⌘⇧5 | Show the capture toolbar; while recording: stop |
+
+Each shortcut can be mapped to any action in **Settings → Keyboard Shortcuts** (capture area / full screen / window,
+capture toolbar, record area / full screen, or nothing). Tip: the Print Screen key on many keyboards sends ⌘⇧4 – map
+⌘⇧4 to *Show Capture Toolbar* to get the toolbar from Print Screen.
 
 While recording, the area gets a red dashed border with a **Stop** button and timer below it (neither shows up in the video). The elapsed time is also shown in the menu bar – click it to stop.
 

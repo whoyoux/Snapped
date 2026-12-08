@@ -169,18 +169,18 @@ final class StatusBarController: NSObject {
         let recorder = self.recorder
 
         if recorder.state == .recording {
-            menu.addItem(.action("Stop Recording (\(recorder.elapsedText))", key: "5") { recorder.stop() })
+            menu.addItem(.action("Stop Recording (\(recorder.elapsedText))", key: HotKeys.digit(for: .toolbar)) { recorder.stop() })
             menu.addItem(.separator())
         }
-        menu.addItem(.action("Show Capture Toolbar", key: "5") { CaptureToolbar.shared.show() })
+        menu.addItem(.action("Show Capture Toolbar", key: HotKeys.digit(for: .toolbar)) { CaptureToolbar.shared.show() })
         menu.addItem(.separator())
-        menu.addItem(.action("Capture Area", key: "4") { Screenshot.capture(.region, delay: .milliseconds(150)) })
-        menu.addItem(.action("Capture Window") { Screenshot.capture(.window, delay: .milliseconds(150)) })
-        menu.addItem(.action("Capture Full Screen", key: "3") { Screenshot.capture(.fullScreen, delay: .milliseconds(300)) })
+        menu.addItem(.action("Capture Area", key: HotKeys.digit(for: .captureArea)) { Screenshot.capture(.region, delay: .milliseconds(150)) })
+        menu.addItem(.action("Capture Window", key: HotKeys.digit(for: .captureWindow)) { Screenshot.capture(.window, delay: .milliseconds(150)) })
+        menu.addItem(.action("Capture Full Screen", key: HotKeys.digit(for: .captureFullScreen)) { Screenshot.capture(.fullScreen, delay: .milliseconds(300)) })
         if recorder.state == .idle {
             menu.addItem(.separator())
-            menu.addItem(.action("Record Area…") { recorder.toggle(delay: .milliseconds(150)) })
-            menu.addItem(.action("Record Full Screen") { recorder.recordScreen(delay: .milliseconds(150)) })
+            menu.addItem(.action("Record Area…", key: HotKeys.digit(for: .recordArea)) { recorder.toggle(delay: .milliseconds(150)) })
+            menu.addItem(.action("Record Full Screen", key: HotKeys.digit(for: .recordFullScreen)) { recorder.recordScreen(delay: .milliseconds(150)) })
         }
         menu.addItem(.separator())
 

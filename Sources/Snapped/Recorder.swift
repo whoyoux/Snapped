@@ -313,6 +313,6 @@ private struct StopPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Stop recording (⌘⇧5)")
+        .help("Stop recording" + HotKeys.hint(for: .toolbar))
     }
 }

@@ -30,7 +30,7 @@ struct HistoryView: View {
                 ContentUnavailableView(
                     "Nothing here yet",
                     systemImage: "camera.viewfinder",
-                    description: Text("⌘⇧4 – capture area   ·   ⌘⇧3 – full screen   ·   ⌘⇧5 – capture toolbar")
+                    description: Text("Use the menu bar icon or the shortcuts set in Settings.")
                 )
             } else {
                 ScrollView {
@@ -67,14 +67,14 @@ struct HistoryView: View {
             }
             ToolbarItemGroup {
                 Button { Screenshot.capture(.region) } label: { Label("Area", systemImage: "rectangle.dashed") }
-                    .help("Capture area (⌘⇧4)")
+                    .help("Capture area" + HotKeys.hint(for: .captureArea))
                 Button { Screenshot.capture(.fullScreen, delay: .milliseconds(200)) } label: { Label("Screen", systemImage: "display") }
-                    .help("Capture full screen (⌘⇧3)")
+                    .help("Capture full screen" + HotKeys.hint(for: .captureFullScreen))
                 Button { recorder.toggle() } label: {
                     Label(recorder.state == .recording ? "Stop" : "Record",
                           systemImage: recorder.state == .recording ? "stop.circle.fill" : "record.circle")
                 }
-                .help("Record area / stop (⌘⇧5)")
+                .help("Record area / stop" + HotKeys.hint(for: .recordArea))
                 Button { NSWorkspace.shared.open(Prefs.folderURL) } label: { Label("Folder", systemImage: "folder") }
                     .help("Open the output folder")
                 Button { confirmClear = true } label: { Label("Clear", systemImage: "clear") }
@@ -212,8 +212,11 @@ struct SettingsView: View {
             }
 
             Section("Keyboard Shortcuts") {
-                Text("⌘⇧4 – capture area (Space = window)  ·  ⌘⇧3 – full screen  ·  ⌘⇧5 – capture toolbar / stop recording")
-                    .font(.callout)
+                ForEach(HotKeys.slots) { slot in
+                    HotKeyPicker(slot: slot)
+                }
+                Text("A keyboard's Print Screen key usually sends ⌘⇧4. Toolbar and record shortcuts stop a running recording.")
+                    .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("System ⌘⇧3/4/5") {
                     HStack {
                         Text(systemDisabled ? "disabled – handled by this app" : "enabled – macOS takes them")
@@ -276,5 +279,22 @@ struct SettingsView: View {
         panel.canCreateDirectories = true
         panel.directoryURL = Prefs.folderURL
         if panel.runModal() == .OK, let url = panel.url { folderPath = url.path }
+    }
+}
+
+private struct HotKeyPicker: View {
+    let slot: HotKeys.Slot
+    @AppStorage private var action: String
+
+    init(slot: HotKeys.Slot) {
+        self.slot = slot
+        _action = AppStorage(wrappedValue: slot.action.rawValue, slot.pref)
+    }
+
+    var body: some View {
+        Picker(slot.label, selection: $action) {
+            ForEach(HotKeyAction.allCases) { Text($0.title).tag($0.rawValue) }
+        }
+        .onChange(of: action) { HotKeys.shared.registerAll() }
     }
 }

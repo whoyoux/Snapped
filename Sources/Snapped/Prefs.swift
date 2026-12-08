@@ -14,6 +14,9 @@ nonisolated enum Prefs {
     static let launchAtLogin = "launchAtLogin"
     static let screenshotFormat = "screenshotImageFormat" // new key: JPEG became the default
     static let hudPosition = "hudPosition"
+    static let hotKey3 = "hotKey3"
+    static let hotKey4 = "hotKey4"
+    static let hotKey5 = "hotKey5"
     static let compressRecordings = "compressRecordings"
     static let autoCheckUpdates = "autoCheckUpdates"
 
@@ -35,6 +38,9 @@ nonisolated enum Prefs {
             launchAtLogin: true,
             screenshotFormat: Compressor.ImageFormat.jpeg.rawValue,
             hudPosition: ActivityHUD.Position.bottomRight.rawValue,
+            hotKey3: HotKeyAction.captureFullScreen.rawValue,
+            hotKey4: HotKeyAction.captureArea.rawValue,
+            hotKey5: HotKeyAction.toolbar.rawValue,
             compressRecordings: true,
             autoCheckUpdates: true,
         ])

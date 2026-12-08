@@ -1,30 +1,86 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Global shortcuts (Carbon RegisterEventHotKey – no Accessibility permission needed):
-/// ⌘⇧3 full screen · ⌘⇧4 area · ⌘⇧5 capture toolbar (stops a running recording)
+/// What a global shortcut does. Each of ⌘⇧3/4/5 can be mapped to any action in Settings
+/// (handy for keyboards whose Print Screen key sends ⌘⇧4).
+enum HotKeyAction: String, CaseIterable, Identifiable {
+    case captureArea, captureFullScreen, captureWindow, toolbar, recordArea, recordFullScreen, nothing
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .captureArea: "Capture Area"
+        case .captureFullScreen: "Capture Full Screen"
+        case .captureWindow: "Capture Window"
+        case .toolbar: "Show Capture Toolbar"
+        case .recordArea: "Record Area"
+        case .recordFullScreen: "Record Full Screen"
+        case .nothing: "Nothing (leave to macOS)"
+        }
+    }
+
+    func perform() {
+        let recorder = Recorder.shared
+        // While recording, the toolbar / record shortcuts stop the recording.
+        if recorder.state == .recording, [.toolbar, .recordArea, .recordFullScreen].contains(self) {
+            recorder.stop()
+            return
+        }
+        switch self {
+        case .captureArea: Screenshot.capture(.region)
+        case .captureFullScreen: Screenshot.capture(.fullScreen)
+        case .captureWindow: Screenshot.capture(.window)
+        case .toolbar: CaptureToolbar.shared.toggle()
+        case .recordArea: recorder.toggle()
+        case .recordFullScreen: recorder.recordScreen()
+        case .nothing: break
+        }
+    }
+}
+
+/// Global shortcuts (Carbon RegisterEventHotKey – no Accessibility permission needed).
+/// Defaults: ⌘⇧3 full screen · ⌘⇧4 area · ⌘⇧5 capture toolbar.
 final class HotKeys: ObservableObject {
     static let shared = HotKeys()
+
+    struct Slot: Identifiable {
+        let id: UInt32
+        let key: Int
+        let digit: String
+        let pref: String
+        var label: String { "⌘⇧\(digit)" }
+        var action: HotKeyAction {
+            HotKeyAction(rawValue: Prefs.d.string(forKey: pref) ?? "") ?? .nothing
+        }
+    }
+
+    static let slots = [
+        Slot(id: 3, key: kVK_ANSI_3, digit: "3", pref: Prefs.hotKey3),
+        Slot(id: 4, key: kVK_ANSI_4, digit: "4", pref: Prefs.hotKey4),
+        Slot(id: 5, key: kVK_ANSI_5, digit: "5", pref: Prefs.hotKey5),
+    ]
+
+    /// Digit of the first shortcut mapped to `action` ("" if none) – shown next to menu items.
+    static func digit(for action: HotKeyAction) -> String {
+        slots.first { $0.action == action }?.digit ?? ""
+    }
+
+    /// " (⌘⇧4)" for the shortcut mapped to `action`, or "" – for tooltips.
+    static func hint(for action: HotKeyAction) -> String {
+        let d = digit(for: action)
+        return d.isEmpty ? "" : " (⌘⇧\(d))"
+    }
 
     @Published private(set) var failed: [String] = []
     private var refs: [UInt32: EventHotKeyRef] = [:]
     private var installed = false
-
-    private struct Def { let id: UInt32; let key: Int; let label: String; let action: () -> Void }
-    private lazy var defs: [Def] = [
-        Def(id: 3, key: kVK_ANSI_3, label: "⌘⇧3") { Screenshot.capture(.fullScreen) },
-        Def(id: 4, key: kVK_ANSI_4, label: "⌘⇧4") { Screenshot.capture(.region) },
-        Def(id: 5, key: kVK_ANSI_5, label: "⌘⇧5") {
-            if Recorder.shared.state == .recording { Recorder.shared.stop() } else { CaptureToolbar.shared.toggle() }
-        },
-    ]
 
     func registerAll() {
         installHandler()
         refs.values.forEach { UnregisterEventHotKey($0) }
         refs.removeAll()
         var failed: [String] = []
-        for d in defs {
+        for d in Self.slots where d.action != .nothing {
             var ref: EventHotKeyRef?
             let hkID = EventHotKeyID(signature: OSType(0x534E_4150), id: d.id) // 'SNAP'
             let status = RegisterEventHotKey(UInt32(d.key), UInt32(cmdKey | shiftKey), hkID,
@@ -35,7 +91,7 @@ final class HotKeys: ObservableObject {
     }
 
     fileprivate func fire(_ id: UInt32) {
-        defs.first { $0.id == id }?.action()
+        Self.slots.first { $0.id == id }?.action.perform()
     }
 
     private func installHandler() {

@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// Floating capture toolbar (like macOS Screenshot): pick screenshot or recording, full screen / window / area.
-/// Shown by clicking the menu bar icon or pressing ⌘⇧5. Esc or clicking elsewhere closes it.
+/// Shown by clicking the menu bar icon or with the global shortcut (⌘⇧5 by default). Esc or clicking elsewhere closes it.
 final class CaptureToolbar: NSObject, NSWindowDelegate {
     static let shared = CaptureToolbar()
     private var panel: ToolbarPanel?
@@ -94,22 +94,22 @@ private struct CaptureToolbarView: View {
             .help("Close (Esc)")
             .padding(.trailing, 6)
 
-            ToolButton(icon: "display", title: "Full Screen", help: "Capture Entire Screen (⌘⇧3)") {
+            ToolButton(icon: "display", title: "Full Screen", help: "Capture Entire Screen" + HotKeys.hint(for: .captureFullScreen)) {
                 toolbar.run { Screenshot.capture(.fullScreen) }
             }
-            ToolButton(icon: "macwindow", title: "Window", help: "Capture Selected Window") {
+            ToolButton(icon: "macwindow", title: "Window", help: "Capture Selected Window" + HotKeys.hint(for: .captureWindow)) {
                 toolbar.run { Screenshot.capture(.window) }
             }
-            ToolButton(icon: "rectangle.dashed", title: "Area", help: "Capture Selected Portion (⌘⇧4)") {
+            ToolButton(icon: "rectangle.dashed", title: "Area", help: "Capture Selected Portion" + HotKeys.hint(for: .captureArea)) {
                 toolbar.run { Screenshot.capture(.region) }
             }
 
             separator
 
-            ToolButton(icon: "rectangle.inset.filled.badge.record", title: "Record Screen", help: "Record Entire Screen") {
+            ToolButton(icon: "rectangle.inset.filled.badge.record", title: "Record Screen", help: "Record Entire Screen" + HotKeys.hint(for: .recordFullScreen)) {
                 toolbar.run { Recorder.shared.recordScreen() }
             }
-            ToolButton(icon: "rectangle.dashed.badge.record", title: "Record Area", help: "Record Selected Portion") {
+            ToolButton(icon: "rectangle.dashed.badge.record", title: "Record Area", help: "Record Selected Portion" + HotKeys.hint(for: .recordArea)) {
                 toolbar.run { Recorder.shared.toggle() }
             }
 
