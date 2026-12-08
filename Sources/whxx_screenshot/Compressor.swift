@@ -2,11 +2,11 @@ import AVFoundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Makes captures smaller without visible quality loss.
+/// Makes captures smaller without visible quality loss. All work runs off the main actor.
 /// - Screenshots: PNG → AVIF/HEIC at quality 0.9 (SSIM ≈ 0.998, ~5–8× smaller).
 /// - Recordings: re-encoded to H.264 at quality 0.6 (SSIM ≈ 0.997, ~2–3× smaller), audio passed through.
-enum Compressor {
-    enum ImageFormat: String, CaseIterable, Identifiable {
+nonisolated enum Compressor {
+    enum ImageFormat: String, CaseIterable, Identifiable, Sendable {
         case avif, heic, png
         var id: String { rawValue }
         var ext: String { rawValue }
@@ -30,45 +30,55 @@ enum Compressor {
         ImageFormat(rawValue: Prefs.d.string(forKey: Prefs.screenshotFormat) ?? "") ?? .avif
     }
 
-    // MARK: Images
+    // MARK: Screenshots
 
-    /// Encodes a PNG into `dest` in the given format. Returns false if encoding failed.
-    static func encodeImage(png: URL, to dest: URL, format: ImageFormat) -> Bool {
+    /// Writes the screenshot to `dest` in `format` and deletes the temporary PNG.
+    /// Falls back to keeping the PNG if encoding fails. Returns the URL of the saved file.
+    @concurrent
+    static func storeScreenshot(png: URL, to dest: URL, format: ImageFormat) async -> URL {
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: png) }
+        if format != .png, encodeImage(png: png, to: dest, format: format) { return dest }
+
+        try? fm.removeItem(at: dest)
+        let pngURL = dest.deletingPathExtension().appendingPathExtension("png")
+        try? fm.moveItem(at: png, to: pngURL)
+        return pngURL
+    }
+
+    private static func encodeImage(png: URL, to dest: URL, format: ImageFormat) -> Bool {
         guard let src = CGImageSourceCreateWithURL(png as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(src, 0, nil),
               let out = CGImageDestinationCreateWithURL(dest as CFURL, format.utType.identifier as CFString, 1, nil)
         else { return false }
-        var props: [CFString: Any] = [:]
-        if format != .png { props[kCGImageDestinationLossyCompressionQuality] = 0.9 }
-        CGImageDestinationAddImage(out, image, props as CFDictionary)
-        guard CGImageDestinationFinalize(out) else {
-            try? FileManager.default.removeItem(at: dest)
-            return false
-        }
-        return true
+        let props = [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary
+        CGImageDestinationAddImage(out, image, props)
+        return CGImageDestinationFinalize(out)
     }
 
-    // MARK: Video
+    // MARK: Recordings
 
     /// Re-encodes the recording in place. Keeps the original if compression fails or saves < 10 %.
+    @concurrent
     static func compressVideo(at url: URL) async {
+        let fm = FileManager.default
         let tmp = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.deletingPathExtension().lastPathComponent).compressing.mp4")
-        try? FileManager.default.removeItem(at: tmp)
+        try? fm.removeItem(at: tmp)
         do {
             try await transcode(url, to: tmp)
-            let old = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-            let new = (try? FileManager.default.attributesOfItem(atPath: tmp.path)[.size] as? Int) ?? 0
+            let old = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            let new = (try? fm.attributesOfItem(atPath: tmp.path)[.size] as? Int) ?? 0
             if new > 0, Double(new) < Double(old) * 0.9 {
-                try FileManager.default.removeItem(at: url)
-                try FileManager.default.moveItem(at: tmp, to: url)
-                try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+                try fm.removeItem(at: url)
+                try fm.moveItem(at: tmp, to: url)
+                try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
             } else {
-                try? FileManager.default.removeItem(at: tmp)
+                try? fm.removeItem(at: tmp)
             }
         } catch {
             NSLog("whxx: video compression failed: \(error)")
-            try? FileManager.default.removeItem(at: tmp)
+            try? fm.removeItem(at: tmp)
         }
     }
 
@@ -76,19 +86,18 @@ enum Compressor {
         let asset = AVURLAsset(url: src)
         guard let video = try await asset.loadTracks(withMediaType: .video).first else { return }
         let audio = try await asset.loadTracks(withMediaType: .audio)
-        let size = try await video.load(.naturalSize)
-        let fps = try await video.load(.nominalFrameRate)
+        let (size, fps) = try await video.load(.naturalSize, .nominalFrameRate)
 
         let reader = try AVAssetReader(asset: asset)
         let writer = try AVAssetWriter(outputURL: dest, fileType: .mp4)
 
         // Video: decode → H.264 with a quality target instead of a fixed bitrate.
-        let vOut = AVAssetReaderTrackOutput(track: video, outputSettings: [
+        let videoOutput = AVAssetReaderTrackOutput(track: video, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
         ])
-        vOut.alwaysCopiesSampleData = false
-        reader.add(vOut)
-        let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        videoOutput.alwaysCopiesSampleData = false
+        reader.add(videoOutput)
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: size.width,
             AVVideoHeightKey: size.height,
@@ -103,20 +112,20 @@ enum Compressor {
                 AVVideoExpectedSourceFrameRateKey: max(1, Int(fps.rounded())),
             ],
         ])
-        vIn.expectsMediaDataInRealTime = false
-        writer.add(vIn)
+        videoInput.expectsMediaDataInRealTime = false
+        writer.add(videoInput)
 
         // Audio: passed through untouched.
-        var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(vOut, vIn)]
+        var pumps = [SamplePump(output: videoOutput, input: videoInput)]
         for track in audio {
             let hint = try await track.load(.formatDescriptions).first
-            let aOut = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-            let aIn = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: hint)
-            aIn.expectsMediaDataInRealTime = false
-            guard reader.canAdd(aOut), writer.canAdd(aIn) else { continue }
-            reader.add(aOut)
-            writer.add(aIn)
-            pairs.append((aOut, aIn))
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: hint)
+            input.expectsMediaDataInRealTime = false
+            guard reader.canAdd(output), writer.canAdd(input) else { continue }
+            reader.add(output)
+            writer.add(input)
+            pumps.append(SamplePump(output: output, input: input))
         }
 
         guard reader.startReading() else { throw reader.error ?? CompressionError.failed }
@@ -124,36 +133,40 @@ enum Compressor {
         writer.startSession(atSourceTime: .zero)
 
         await withTaskGroup(of: Void.self) { group in
-            for (i, pair) in pairs.map(IOPair.init).enumerated() {
-                group.addTask {
-                    await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                        pair.input.requestMediaDataWhenReady(on: DispatchQueue(label: "whxx.compress.\(i)")) {
-                            while pair.input.isReadyForMoreMediaData {
-                                if let buffer = pair.output.copyNextSampleBuffer() {
-                                    if !pair.input.append(buffer) {
-                                        pair.input.markAsFinished(); cont.resume(); return
-                                    }
-                                } else {
-                                    pair.input.markAsFinished(); cont.resume(); return
-                                }
-                            }
+            for (index, pump) in pumps.enumerated() {
+                group.addTask { await pump.run(label: "whxx.compress.\(index)") }
+            }
+        }
+
+        if reader.status == .failed {
+            writer.cancelWriting()
+            throw reader.error ?? CompressionError.failed
+        }
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? CompressionError.failed }
+    }
+
+    enum CompressionError: Error { case failed }
+
+    /// Moves samples from one reader output to one writer input.
+    /// AVFoundation objects aren't Sendable; each pump is only touched from its own serial queue,
+    /// which is the threading contract `requestMediaDataWhenReady(on:)` documents.
+    private struct SamplePump: @unchecked Sendable {
+        let output: AVAssetReaderOutput
+        let input: AVAssetWriterInput
+
+        func run(label: String) async {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                input.requestMediaDataWhenReady(on: DispatchQueue(label: label)) {
+                    while input.isReadyForMoreMediaData {
+                        guard let buffer = output.copyNextSampleBuffer(), input.append(buffer) else {
+                            input.markAsFinished()
+                            done.resume()
+                            return
                         }
                     }
                 }
             }
         }
-
-        if reader.status == .failed { writer.cancelWriting(); throw reader.error ?? CompressionError.failed }
-        await writer.finishWriting()
-        if writer.status != .completed { throw writer.error ?? CompressionError.failed }
-    }
-
-    enum CompressionError: Error { case failed }
-
-    /// Reader output + writer input pair; each pair is only touched from its own serial queue.
-    private struct IOPair: @unchecked Sendable {
-        let output: AVAssetReaderOutput
-        let input: AVAssetWriterInput
-        init(_ p: (AVAssetReaderOutput, AVAssetWriterInput)) { output = p.0; input = p.1 }
     }
 }

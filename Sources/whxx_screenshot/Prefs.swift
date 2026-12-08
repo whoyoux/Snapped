@@ -1,6 +1,7 @@
 import AppKit
 
-enum Prefs {
+/// UserDefaults keys and output locations. Plain values only, so usable from any isolation domain.
+nonisolated enum Prefs {
     static let copyToClipboard = "copyToClipboard"
     static let playSound = "playSound"
     static let folderPath = "folderPath"
@@ -8,11 +9,12 @@ enum Prefs {
     static let recordFPS = "recordFPS"
     static let recordShowsCursor = "recordShowsCursor"
     static let recordShowsClicks = "recordShowsClicks"
+    static let recordSystemAudio = "recordSystemAudio"
+    static let recordMicrophone = "recordMicrophone"
     static let launchAtLogin = "launchAtLogin"
     static let screenshotFormat = "screenshotFormat"
     static let compressRecordings = "compressRecordings"
-    static let recordSystemAudio = "recordSystemAudio"
-    static let recordMicrophone = "recordMicrophone"
+    static let autoCheckUpdates = "autoCheckUpdates"
 
     static var defaultFolder: String {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Screenshots").path
@@ -27,12 +29,12 @@ enum Prefs {
             recordFPS: 30,
             recordShowsCursor: true,
             recordShowsClicks: true,
-            launchAtLogin: true,
-            screenshotFormat: "avif",
-            compressRecordings: true,
             recordSystemAudio: false,
             recordMicrophone: false,
-            Updater.autoCheckKey: true,
+            launchAtLogin: true,
+            screenshotFormat: Compressor.ImageFormat.avif.rawValue,
+            compressRecordings: true,
+            autoCheckUpdates: true,
         ])
     }
 
@@ -46,12 +48,9 @@ enum Prefs {
         return url
     }
 
-    /// New unique file URL, e.g. "Screenshot 2026-12-08 at 14.03.22.png".
+    /// New unique file URL in the destination folder, e.g. "Screenshot 2026-12-08 at 14.03.22.avif".
     static func newFileURL(prefix: String, ext: String) -> URL {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let base = "\(prefix) \(f.string(from: Date()))"
+        let base = "\(prefix) \(Date().formatted(fileNameStyle))"
         let folder = folderURL
         var url = folder.appendingPathComponent("\(base).\(ext)")
         var i = 2
@@ -61,11 +60,18 @@ enum Prefs {
         }
         return url
     }
+
+    private static let fileNameStyle = Date.VerbatimFormatStyle(
+        format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) at \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)",
+        timeZone: .current,
+        calendar: Calendar(identifier: .gregorian)
+    )
 }
 
 extension Prefs {
+    @MainActor
     static func chooseFolder() {
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -76,32 +82,35 @@ extension Prefs {
     }
 }
 
+/// Sounds, alerts and the shared "capture finished" step.
 enum Feedback {
+    enum Sound { case shutter, tink }
+
     private static let shutterSound: NSSound? = {
         let path = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
         return NSSound(contentsOfFile: path, byReference: true) ?? NSSound(named: "Tink")
     }()
 
-    static func shutter() {
+    static func play(_ sound: Sound) {
         guard Prefs.d.bool(forKey: Prefs.playSound) else { return }
-        shutterSound?.stop()
-        shutterSound?.play()
+        switch sound {
+        case .shutter:
+            shutterSound?.stop()
+            shutterSound?.play()
+        case .tink:
+            NSSound(named: "Tink")?.play()
+        }
     }
 
-    static func tink() {
-        guard Prefs.d.bool(forKey: Prefs.playSound) else { return }
-        NSSound(named: "Tink")?.play()
-    }
-
-    /// Shared finish step: add to history + copy to clipboard + sound.
-    static func finished(_ url: URL, sound: () -> Void = shutter) {
+    /// Add to history + copy to clipboard + sound.
+    static func finished(_ url: URL, sound: Sound) {
         Library.shared.add(url)
         if Prefs.d.bool(forKey: Prefs.copyToClipboard) { Clipboard.copy(url) }
-        sound()
+        play(sound)
     }
 
     static func alert(_ title: String, _ message: String, showPrivacy: Bool = false) {
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         let a = NSAlert()
         a.messageText = title
         a.informativeText = message
@@ -110,5 +119,28 @@ enum Feedback {
         if a.runModal() == .alertSecondButtonReturn {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
         }
+    }
+}
+
+/// Runs command-line tools without blocking any thread.
+nonisolated enum ProcessRunner {
+    /// Runs the executable and returns its exit status once it terminates.
+    @discardableResult
+    static func run(_ path: String, _ arguments: [String]) async throws -> Int32 {
+        try await withCheckedThrowingContinuation { continuation in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: path)
+            process.arguments = arguments
+            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+            do { try process.run() } catch { continuation.resume(throwing: error) }
+        }
+    }
+
+    /// Starts the executable and returns immediately (it keeps running after we quit).
+    static func launch(_ path: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        try process.run()
     }
 }

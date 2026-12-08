@@ -4,15 +4,14 @@ import SwiftUI
 /// Self-updater backed by GitHub Releases.
 /// Checks `releases/latest`, downloads the `.zip` asset, verifies it is signed by our Developer ID team,
 /// swaps the app bundle in place and relaunches.
-final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
+final class Updater: ObservableObject {
     static let shared = Updater()
 
-    static let repo = "whoyoux/whxx_screenshot"
-    static let teamID = "73SQTP34GN"
-    static let autoCheckKey = "autoCheckUpdates"
+    nonisolated static let repo = "whoyoux/whxx_screenshot"
+    nonisolated static let teamID = "73SQTP34GN"
     private static let lastCheckKey = "lastUpdateCheck"
 
-    struct Release: Equatable {
+    struct Release: Equatable, Sendable {
         let version: String
         let notes: String
         let zipURL: URL
@@ -20,18 +19,10 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     enum Phase: Equatable {
-        case idle
-        case checking
-        case upToDate
-        case available(Release)
-        case downloading(Double)
-        case installing
-        case failed(String)
+        case idle, checking, upToDate, available(Release), downloading, installing, failed(String)
     }
 
     @Published private(set) var phase: Phase = .idle
-    private var pending: Release?
-    private var session: URLSession?
 
     var currentVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
@@ -39,51 +30,47 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     // MARK: Check
 
-    /// Called at launch: checks at most once a day, opens the update window only if something new is out.
+    /// Called at launch: checks at most once a day and opens the update window only if something new is out.
     func checkInBackgroundIfDue() {
-        let d = UserDefaults.standard
-        guard d.object(forKey: Self.autoCheckKey) == nil || d.bool(forKey: Self.autoCheckKey) else { return }
-        let last = d.double(forKey: Self.lastCheckKey)
-        guard Date().timeIntervalSince1970 - last > 24 * 3600 else { return }
+        let d = Prefs.d
+        guard d.bool(forKey: Prefs.autoCheckUpdates) else { return }
+        guard Date().timeIntervalSince1970 - d.double(forKey: Self.lastCheckKey) > 24 * 3600 else { return }
         Task {
             await check()
-            await MainActor.run {
-                if case .available = self.phase { Windows.showUpdates() }
-            }
+            if case .available = phase { Windows.showUpdates() }
         }
     }
 
     func check() async {
-        await MainActor.run { phase = .checking }
+        phase = .checking
         do {
-            var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
-            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            req.setValue("whxx_screenshot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-            req.cachePolicy = .reloadIgnoringLocalCacheData
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-                throw UpdateError.message("GitHub returned status \((resp as? HTTPURLResponse)?.statusCode ?? 0).")
-            }
-            let json = try JSONDecoder().decode(GitHubRelease.self, from: data)
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
+            var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("whxx_screenshot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw UpdateError.message("GitHub returned status \(status).") }
 
-            let latest = json.tag_name.hasPrefix("v") ? String(json.tag_name.dropFirst()) : json.tag_name
+            let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
+            Prefs.d.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
+
+            let latest = release.tagName.hasPrefix("v") ? String(release.tagName.dropFirst()) : release.tagName
             guard Self.isNewer(latest, than: currentVersion) else {
-                await MainActor.run { phase = .upToDate }
+                phase = .upToDate
                 return
             }
-            guard let zip = json.assets.first(where: { $0.name.hasSuffix(".zip") }) else {
-                throw UpdateError.message("Release \(json.tag_name) has no .zip download.")
+            guard let zip = release.assets.first(where: { $0.name.hasSuffix(".zip") }) else {
+                throw UpdateError.message("Release \(release.tagName) has no .zip download.")
             }
-            let release = Release(version: latest, notes: json.body ?? "",
-                                  zipURL: zip.browser_download_url, pageURL: json.html_url)
-            await MainActor.run { phase = .available(release) }
+            phase = .available(Release(version: latest, notes: release.body ?? "",
+                                       zipURL: zip.downloadURL, pageURL: release.htmlURL))
         } catch {
-            await MainActor.run { phase = .failed(error.localizedDescription) }
+            phase = .failed(error.localizedDescription)
         }
     }
 
-    static func isNewer(_ a: String, than b: String) -> Bool {
+    nonisolated static func isNewer(_ a: String, than b: String) -> Bool {
         let pa = a.split(separator: ".").map { Int($0) ?? 0 }
         let pb = b.split(separator: ".").map { Int($0) ?? 0 }
         for i in 0..<max(pa.count, pb.count) {
@@ -93,7 +80,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         return false
     }
 
-    // MARK: Download & install
+    // MARK: Install
 
     func install(_ release: Release) {
         let appURL = Bundle.main.bundleURL
@@ -101,111 +88,89 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
             phase = .failed("Can't write to \(appURL.deletingLastPathComponent().path). Download the update manually.")
             return
         }
-        pending = release
-        phase = .downloading(0)
-        let s = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
-        session = s
-        s.downloadTask(with: release.zipURL).resume()
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        phase = .downloading(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        // The temp file disappears when this method returns – move it first.
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("whxx-update-\(UUID().uuidString)")
-        do {
-            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            let zip = work.appendingPathComponent("update.zip")
-            try FileManager.default.moveItem(at: location, to: zip)
-            phase = .installing
-            DispatchQueue.global(qos: .userInitiated).async { self.unpackAndRelaunch(zip: zip, work: work) }
-        } catch {
-            phase = .failed(error.localizedDescription)
-        }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error { phase = .failed(error.localizedDescription) }
-        session.finishTasksAndInvalidate()
-    }
-
-    private func unpackAndRelaunch(zip: URL, work: URL) {
-        do {
-            let unpacked = work.appendingPathComponent("unpacked")
-            try run("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
-            guard let newApp = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
-                .first(where: { $0.pathExtension == "app" }) else {
-                throw UpdateError.message("The download doesn't contain an app.")
+        phase = .downloading
+        Task {
+            do {
+                let (downloaded, _) = try await URLSession.shared.download(from: release.zipURL)
+                phase = .installing
+                try await Self.installAndRelaunch(zip: downloaded, replacing: appURL,
+                                                  pid: ProcessInfo.processInfo.processIdentifier)
+                NSApp.terminate(nil)
+            } catch {
+                phase = .failed(error.localizedDescription)
             }
-            try verifySignature(newApp)
-
-            let oldApp = Bundle.main.bundleURL
-            let script = work.appendingPathComponent("install.sh")
-            try """
-            #!/bin/sh
-            # wait for the running app to quit, swap bundles, relaunch
-            while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
-            if mv "$2" "$4/old.app"; then
-                if mv "$3" "$2"; then rm -rf "$4/old.app"; else mv "$4/old.app" "$2"; fi
-            fi
-            open "$2"
-            """.write(to: script, atomically: true, encoding: .utf8)
-
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/sh")
-            p.arguments = [script.path, "\(ProcessInfo.processInfo.processIdentifier)",
-                           oldApp.path, newApp.path, work.path]
-            try p.run()
-
-            DispatchQueue.main.async { NSApp.terminate(nil) }
-        } catch {
-            DispatchQueue.main.async { self.phase = .failed(error.localizedDescription) }
         }
+    }
+
+    /// Unpacks the update, verifies its signature and starts a helper script that swaps the bundles
+    /// once this process has quit, then relaunches the app.
+    @concurrent
+    private nonisolated static func installAndRelaunch(zip downloaded: URL, replacing oldApp: URL, pid: Int32) async throws {
+        let fm = FileManager.default
+        let work = URL.temporaryDirectory.appendingPathComponent("whxx-update-\(UUID().uuidString)")
+        try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        let zip = work.appendingPathComponent("update.zip")
+        try fm.moveItem(at: downloaded, to: zip)
+
+        let unpacked = work.appendingPathComponent("unpacked")
+        let status = try await ProcessRunner.run("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
+        guard status == 0 else { throw UpdateError.message("Couldn't unpack the update (ditto \(status)).") }
+        guard let newApp = try fm.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
+            .first(where: { $0.pathExtension == "app" }) else {
+            throw UpdateError.message("The download doesn't contain an app.")
+        }
+        try verifySignature(newApp)
+
+        let script = work.appendingPathComponent("install.sh")
+        try """
+        #!/bin/sh
+        # wait for the running app to quit, swap bundles, relaunch
+        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+        if mv "$2" "$4/old.app"; then
+            if mv "$3" "$2"; then rm -rf "$4/old.app"; else mv "$4/old.app" "$2"; fi
+        fi
+        open "$2"
+        """.write(to: script, atomically: true, encoding: .utf8)
+        try ProcessRunner.launch("/bin/sh", [script.path, "\(pid)", oldApp.path, newApp.path, work.path])
     }
 
     /// The new bundle must be validly signed by our Developer ID team.
-    private func verifySignature(_ app: URL) throws {
+    private nonisolated static func verifySignature(_ app: URL) throws {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else {
             throw UpdateError.message("Couldn't read the update's code signature.")
         }
-        var req: SecRequirement?
-        let reqString = "anchor apple generic and certificate leaf[subject.OU] = \"\(Self.teamID)\"" as CFString
-        guard SecRequirementCreateWithString(reqString, [], &req) == errSecSuccess else {
+        var requirement: SecRequirement?
+        let text = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\"" as CFString
+        guard SecRequirementCreateWithString(text, [], &requirement) == errSecSuccess else {
             throw UpdateError.message("Invalid signature requirement.")
         }
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
-        let status = SecStaticCodeCheckValidity(code, flags, req)
-        guard status == errSecSuccess else {
-            throw UpdateError.message("The update isn't signed by the expected developer (error \(status)).")
+        let result = SecStaticCodeCheckValidity(code, flags, requirement)
+        guard result == errSecSuccess else {
+            throw UpdateError.message("The update isn't signed by the expected developer (error \(result)).")
         }
     }
-
-    private func run(_ path: String, _ args: [String]) throws {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        try p.run()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else { throw UpdateError.message("\(path) failed (\(p.terminationStatus)).") }
-    }
 }
 
-private struct GitHubRelease: Decodable {
-    struct Asset: Decodable { let name: String; let browser_download_url: URL }
-    let tag_name: String
-    let html_url: URL
+private nonisolated struct GitHubRelease: Decodable {
+    struct Asset: Decodable {
+        let name: String
+        let downloadURL: URL
+        enum CodingKeys: String, CodingKey { case name, downloadURL = "browser_download_url" }
+    }
+    let tagName: String
+    let htmlURL: URL
     let body: String?
     let assets: [Asset]
+    enum CodingKeys: String, CodingKey { case tagName = "tag_name", htmlURL = "html_url", body, assets }
 }
 
-enum UpdateError: LocalizedError {
+nonisolated enum UpdateError: LocalizedError {
     case message(String)
-    var errorDescription: String? { if case .message(let m) = self { m } else { nil } }
+    var errorDescription: String? {
+        switch self { case .message(let m): m }
+    }
 }
 
 // MARK: - Window
@@ -233,9 +198,7 @@ struct UpdateView: View {
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
             }
 
-            if case .downloading(let p) = updater.phase {
-                ProgressView(value: p)
-            } else if updater.phase == .checking || updater.phase == .installing {
+            if [.checking, .downloading, .installing].contains(updater.phase) {
                 ProgressView().progressViewStyle(.linear)
             }
 
@@ -268,7 +231,7 @@ struct UpdateView: View {
         case .idle, .checking: "Looking at GitHub Releases."
         case .upToDate: "Version \(updater.currentVersion) is the latest version."
         case .available: "You have version \(updater.currentVersion). The app will restart after updating."
-        case .downloading(let p): "\(Int(p * 100))%"
+        case .downloading: "Fetching the release from GitHub."
         case .installing: "The app will restart in a moment."
         case .failed(let msg): msg
         }

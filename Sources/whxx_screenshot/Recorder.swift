@@ -4,7 +4,7 @@ import ScreenCaptureKit
 import SwiftUI
 
 /// Records a selected screen area (ScreenCaptureKit + SCRecordingOutput → .mp4).
-final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingOutputDelegate {
+final class Recorder: NSObject, ObservableObject {
     static let shared = Recorder()
 
     enum State { case idle, selecting, starting, recording, finishing }
@@ -15,17 +15,19 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     private var stream: SCStream?
     private var output: SCRecordingOutput?
     private var fileURL: URL?
-    private var startedAt: Date?
-    private var timer: Timer?
+    private var ticker: Task<Void, Never>?
     private var overlay: RecordingOverlay?
     private var clickOverlay: ClickOverlay?
 
     /// Start recording a selected area, or stop the current recording.
-    func toggle(delay: TimeInterval = 0) {
+    func toggle(delay: Duration = .zero) {
         switch state {
         case .idle:
             state = .selecting
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.selectAndStart() }
+            Task {
+                try? await Task.sleep(for: delay)
+                selectAndStart()
+            }
         case .recording:
             stop()
         default:
@@ -34,22 +36,20 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     }
 
     /// Records the whole screen under the mouse cursor (no area selection).
-    func recordScreen(delay: TimeInterval = 0) {
+    func recordScreen(delay: Duration = .zero) {
         guard state == .idle else { return }
         state = .selecting
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        Task {
+            try? await Task.sleep(for: delay)
             let mouse = NSEvent.mouseLocation
             let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main!
-            let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
-                ?? CGMainDisplayID()
-            self.begin(RegionSelection(displayID: id, rect: CGRect(origin: .zero, size: screen.frame.size),
-                                       globalRect: screen.frame, scale: screen.backingScaleFactor))
+            begin(RegionSelection(displayID: screen.displayID, rect: CGRect(origin: .zero, size: screen.frame.size),
+                                  globalRect: screen.frame, scale: screen.backingScaleFactor))
         }
     }
 
     private func selectAndStart() {
-        RegionSelector.shared.select(hint: "Record: drag to select an area  ·  click = full screen  ·  Esc = cancel") { [weak self] sel in
-            guard let self else { return }
+        RegionSelector.shared.select(hint: "Record: drag to select an area  ·  click = full screen  ·  Esc = cancel") { sel in
             guard let sel else { self.state = .idle; return }
             self.begin(sel)
         }
@@ -59,9 +59,9 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         state = .starting
         Task {
             do {
-                try await self.start(sel)
+                try await start(sel)
             } catch {
-                await MainActor.run { self.fail(error) }
+                fail(error)
             }
         }
     }
@@ -70,24 +70,18 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         let d = Prefs.d
         let wantsMic = d.bool(forKey: Prefs.recordMicrophone)
         if wantsMic, !(await AVCaptureDevice.requestAccess(for: .audio)) {
-            await MainActor.run {
-                Feedback.alert("No microphone access", "Recording without the microphone. Grant access in System Settings → Privacy & Security → Microphone.")
-            }
+            Feedback.alert("No microphone access",
+                           "Recording without the microphone. Grant access in System Settings → Privacy & Security → Microphone.")
         }
         let micAllowed = wantsMic && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
 
-        // Click highlights are drawn in our own transparent window, which must be on screen before we
+        // Click highlights are drawn in our own transparent window. It must be on screen before we
         // query shareable content so it can be let through the filter below.
-        let wantsClicks = d.bool(forKey: Prefs.recordShowsCursor) && d.bool(forKey: Prefs.recordShowsClicks)
-        let clickWindowID: CGWindowID? = await MainActor.run {
-            guard wantsClicks else { return nil }
-            let screen = NSScreen.screens.first {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == sel.displayID
-            } ?? NSScreen.main!
-            let o = ClickOverlay(frame: screen.frame)
-            self.clickOverlay = o
-            return o.windowID
+        if d.bool(forKey: Prefs.recordShowsCursor), d.bool(forKey: Prefs.recordShowsClicks) {
+            let screen = NSScreen.screens.first { $0.displayID == sel.displayID } ?? NSScreen.main!
+            clickOverlay = ClickOverlay(frame: screen.frame)
         }
+        let clickWindowID = clickOverlay?.windowID
 
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == sel.displayID }) ?? content.displays.first else {
@@ -95,7 +89,6 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         }
         let me = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         let clickWindows = content.windows.filter { $0.windowID == clickWindowID }
-        if clickWindowID != nil && clickWindows.isEmpty { NSLog("whxx: click overlay window not found in shareable content") }
         let filter = SCContentFilter(display: display, excludingApplications: me, exceptingWindows: clickWindows)
 
         let cfg = SCStreamConfiguration()
@@ -125,42 +118,50 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         let out = SCRecordingOutput(configuration: rc, delegate: self)
         let s = SCStream(filter: filter, configuration: cfg, delegate: self)
         try s.addRecordingOutput(out)
+        stream = s
+        output = out
+        fileURL = url
         try await s.startCapture()
 
-        await MainActor.run {
-            self.stream = s
-            self.output = out
-            self.fileURL = url
-            self.startedAt = Date()
-            self.state = .recording
-            self.elapsedText = "0:00"
-            self.timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in Recorder.shared.tick() }
-            self.overlay = RecordingOverlay(rect: sel.globalRect)
-            Feedback.tink()
-        }
+        state = .recording
+        overlay = RecordingOverlay(rect: sel.globalRect)
+        startTicker()
+        Feedback.play(.tink)
     }
 
     func stop() {
         guard state == .recording, let s = stream else { return }
         state = .finishing
-        timer?.invalidate()
+        tearDownOverlays()
+        let out = output
+        Task {
+            if let out { try? s.removeRecordingOutput(out) }
+            try? await s.stopCapture()
+            // Fallback in case the delegate never reports the end of the recording.
+            try? await Task.sleep(for: .seconds(4))
+            finishRecording()
+        }
+    }
+
+    private func startTicker() {
+        let startedAt = ContinuousClock.now
+        elapsedText = "0:00"
+        ticker = Task {
+            while !Task.isCancelled {
+                let seconds = Int((ContinuousClock.now - startedAt).components.seconds)
+                elapsedText = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    private func tearDownOverlays() {
+        ticker?.cancel()
+        ticker = nil
         overlay?.close()
         overlay = nil
         clickOverlay?.close()
         clickOverlay = nil
-        Task {
-            if let out = output { try? s.removeRecordingOutput(out) }
-            try? await s.stopCapture()
-            // Fallback in case the delegate never reports the end of the recording.
-            try? await Task.sleep(for: .seconds(4))
-            await MainActor.run { self.finishRecording() }
-        }
-    }
-
-    private func tick() {
-        guard let startedAt else { return }
-        let t = Int(Date().timeIntervalSince(startedAt))
-        elapsedText = String(format: "%d:%02d", t / 60, t % 60)
     }
 
     private func finishRecording() {
@@ -168,11 +169,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         fileURL = nil
         stream = nil
         output = nil
-        timer?.invalidate()
-        overlay?.close()
-        overlay = nil
-        clickOverlay?.close()
-        clickOverlay = nil
+        tearDownOverlays()
 
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
         guard size > 0 else {
@@ -180,27 +177,18 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
             state = .idle
             return
         }
-        guard Prefs.d.bool(forKey: Prefs.compressRecordings) else {
-            state = .idle
-            Feedback.finished(url, sound: Feedback.tink)
-            return
-        }
-        // Stay in .finishing (menu bar shows a progress icon) while the file is being compressed.
+        // Stay in .finishing (the menu bar shows "Saving…") while the file is being compressed.
         Task {
-            await Compressor.compressVideo(at: url)
-            await MainActor.run {
-                self.state = .idle
-                Feedback.finished(url, sound: Feedback.tink)
+            if Prefs.d.bool(forKey: Prefs.compressRecordings) {
+                await Compressor.compressVideo(at: url)
             }
+            state = .idle
+            Feedback.finished(url, sound: .tink)
         }
     }
 
-    private func fail(_ error: Error) {
-        timer?.invalidate()
-        overlay?.close()
-        overlay = nil
-        clickOverlay?.close()
-        clickOverlay = nil
+    private func fail(_ error: any Error) {
+        tearDownOverlays()
         stream = nil
         output = nil
         if let url = fileURL { try? FileManager.default.removeItem(at: url) }
@@ -211,22 +199,21 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
                        denied ? "The app doesn't have Screen Recording permission." : error.localizedDescription,
                        showPrivacy: denied)
     }
+}
 
-    // MARK: SCRecordingOutputDelegate
-
-    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
-        DispatchQueue.main.async { self.finishRecording() }
+// ScreenCaptureKit calls these on its own queues – hop back to the main actor.
+extension Recorder: SCRecordingOutputDelegate, SCStreamDelegate {
+    nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        Task { @MainActor in self.finishRecording() }
     }
 
-    func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
-        DispatchQueue.main.async { self.fail(error) }
+    nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
+        Task { @MainActor in self.fail(error) }
     }
 
-    // MARK: SCStreamDelegate
-
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
+    nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {
         // e.g. the user stopped sharing from the system indicator
-        DispatchQueue.main.async {
+        Task { @MainActor in
             if self.state == .recording { self.stop() }
         }
     }
@@ -235,6 +222,12 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
 enum RecorderError: LocalizedError {
     case noDisplay
     var errorDescription: String? { "No display found to record." }
+}
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
+    }
 }
 
 /// Red border around the recorded area + floating Stop button.

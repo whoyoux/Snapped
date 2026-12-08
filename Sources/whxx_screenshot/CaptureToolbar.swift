@@ -22,7 +22,7 @@ final class CaptureToolbar: NSObject, NSWindowDelegate {
         let origin = NSPoint(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.minY + 48)
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
 
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
     }
 
@@ -31,7 +31,10 @@ final class CaptureToolbar: NSObject, NSWindowDelegate {
     /// Close the toolbar, then run the action once it is off screen.
     func run(_ action: @escaping () -> Void) {
         close()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: action)
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            action()
+        }
     }
 
     func windowDidResignKey(_ notification: Notification) { close() }
@@ -131,7 +134,7 @@ private struct CaptureToolbarView: View {
                 Text((folderPath as NSString).abbreviatingWithTildeInPath)
                 Button("Choose Folder…") {
                     toolbar.close()
-                    DispatchQueue.main.async { Prefs.chooseFolder() }
+                    Task { Prefs.chooseFolder() }
                 }
                 Button("Open Folder") { toolbar.run { NSWorkspace.shared.open(Prefs.folderURL) } }
             }

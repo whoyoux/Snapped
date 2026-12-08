@@ -14,18 +14,25 @@ struct WhxxScreenshotApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBar: StatusBarController?
+    private var windowCloseObserver: (any NSObjectProtocol)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.registerDefaults()
         NSApp.setActivationPolicy(.accessory)
-        statusBar = StatusBarController()
+        statusBar = StatusBarController(recorder: .shared)
         HotKeys.shared.registerAll()
         LoginItem.applyPreference()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { Updater.shared.checkInBackgroundIfDue() }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            Updater.shared.checkInBackgroundIfDue()
+        }
 
         // When the last window closes, drop the Dock icon – only the menu bar item remains.
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
                 let open = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
                 if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
             }
@@ -40,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     static func becomeRegularApp() {
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
     }
 }
 
@@ -58,9 +65,7 @@ enum Windows {
     }
 
     static func showUpdates() {
-        show(&updates, title: "Software Update", resizable: false, size: nil) {
-            UpdateView()
-        }
+        show(&updates, title: "Software Update", resizable: false, size: nil) { UpdateView() }
     }
 
     static func showHistory() {
@@ -70,9 +75,7 @@ enum Windows {
     }
 
     static func showSettings() {
-        show(&settings, title: "whxx_screenshot — Settings", resizable: false, size: nil) {
-            SettingsView()
-        }
+        show(&settings, title: "whxx_screenshot — Settings", resizable: false, size: nil) { SettingsView() }
     }
 
     private static func show<V: View>(_ window: inout NSWindow?, title: String, resizable: Bool, size: NSSize?,
@@ -99,9 +102,11 @@ enum Windows {
 /// Left click → capture toolbar (or stop while recording). Right / ⌃ / ⌥ click → menu.
 final class StatusBarController: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let recorder: Recorder
     private var cancellables = Set<AnyCancellable>()
 
-    override init() {
+    init(recorder: Recorder) {
+        self.recorder = recorder
         super.init()
         if let button = item.button {
             button.target = self
@@ -110,25 +115,30 @@ final class StatusBarController: NSObject {
             button.imagePosition = .imageLeading
             button.toolTip = "whxx_screenshot — click for capture options, right-click for menu"
         }
-        Recorder.shared.$state
-            .combineLatest(Recorder.shared.$elapsedText)
+        recorder.$state
+            .combineLatest(recorder.$elapsedText)
             .receive(on: RunLoop.main)
-            .sink { [weak self] state, text in self?.update(state: state, text: text) }
+            .sink { [weak self] state, text in
+                MainActor.assumeIsolated { self?.update(state: state, text: text) }
+            }
             .store(in: &cancellables)
     }
 
     private func update(state: Recorder.State, text: String) {
         guard let button = item.button else { return }
-        let symbol: String
-        switch state {
-        case .recording: symbol = "stop.circle.fill"
-        case .finishing: symbol = "hourglass"
-        default: symbol = "camera.viewfinder"
+        let symbol = switch state {
+        case .recording: "stop.circle.fill"
+        case .finishing: "hourglass"
+        default: "camera.viewfinder"
         }
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "whxx_screenshot")
         image?.isTemplate = true
         button.image = image
-        button.title = state == .recording ? " \(text)" : (state == .finishing ? " Saving…" : "")
+        button.title = switch state {
+        case .recording: " \(text)"
+        case .finishing: " Saving…"
+        default: ""
+        }
     }
 
     @objc private func clicked() {
@@ -139,8 +149,8 @@ final class StatusBarController: NSObject {
 
         if wantsMenu {
             showMenu()
-        } else if Recorder.shared.state == .recording {
-            Recorder.shared.stop()
+        } else if recorder.state == .recording {
+            recorder.stop()
         } else {
             CaptureToolbar.shared.toggle()
         }
@@ -155,21 +165,21 @@ final class StatusBarController: NSObject {
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        let recorder = Recorder.shared
+        let recorder = self.recorder
 
         if recorder.state == .recording {
-            menu.addItem(ActionItem("Stop Recording (\(recorder.elapsedText))", key: "5") { recorder.stop() })
+            menu.addItem(.action("Stop Recording (\(recorder.elapsedText))", key: "5") { recorder.stop() })
             menu.addItem(.separator())
         }
-        menu.addItem(ActionItem("Show Capture Toolbar", key: "5") { CaptureToolbar.shared.show() })
+        menu.addItem(.action("Show Capture Toolbar", key: "5") { CaptureToolbar.shared.show() })
         menu.addItem(.separator())
-        menu.addItem(ActionItem("Capture Area", key: "4") { Screenshot.capture(.region, delay: 0.15) })
-        menu.addItem(ActionItem("Capture Window") { Screenshot.capture(.window, delay: 0.15) })
-        menu.addItem(ActionItem("Capture Full Screen", key: "3") { Screenshot.capture(.fullScreen, delay: 0.3) })
+        menu.addItem(.action("Capture Area", key: "4") { Screenshot.capture(.region, delay: .milliseconds(150)) })
+        menu.addItem(.action("Capture Window") { Screenshot.capture(.window, delay: .milliseconds(150)) })
+        menu.addItem(.action("Capture Full Screen", key: "3") { Screenshot.capture(.fullScreen, delay: .milliseconds(300)) })
         if recorder.state == .idle {
             menu.addItem(.separator())
-            menu.addItem(ActionItem("Record Area…") { recorder.toggle(delay: 0.15) })
-            menu.addItem(ActionItem("Record Full Screen") { recorder.recordScreen(delay: 0.15) })
+            menu.addItem(.action("Record Area…") { recorder.toggle(delay: .milliseconds(150)) })
+            menu.addItem(.action("Record Full Screen") { recorder.recordScreen(delay: .milliseconds(150)) })
         }
         menu.addItem(.separator())
 
@@ -177,36 +187,38 @@ final class StatusBarController: NSObject {
         if !recent.isEmpty {
             let sub = NSMenu()
             for url in recent {
-                let it = ActionItem(url.deletingPathExtension().lastPathComponent) { Clipboard.copy(url) }
-                it.image = NSImage(systemSymbolName: url.isVideo ? "video" : "photo", accessibilityDescription: nil)
-                sub.addItem(it)
+                let item = NSMenuItem.action(url.deletingPathExtension().lastPathComponent) { Clipboard.copy(url) }
+                item.image = NSImage(systemSymbolName: url.isVideo ? "video" : "photo", accessibilityDescription: nil)
+                sub.addItem(item)
             }
             let parent = NSMenuItem(title: "Recent (click to copy)", action: nil, keyEquivalent: "")
             parent.submenu = sub
             menu.addItem(parent)
         }
-        menu.addItem(ActionItem("History…") { Windows.showHistory() })
-        menu.addItem(ActionItem("Open Folder") { NSWorkspace.shared.open(Prefs.folderURL) })
-        menu.addItem(ActionItem("Settings…") { Windows.showSettings() })
-        menu.addItem(ActionItem("Check for Updates…") { Windows.checkForUpdates() })
+        menu.addItem(.action("History…") { Windows.showHistory() })
+        menu.addItem(.action("Open Folder") { NSWorkspace.shared.open(Prefs.folderURL) })
+        menu.addItem(.action("Settings…") { Windows.showSettings() })
+        menu.addItem(.action("Check for Updates…") { Windows.checkForUpdates() })
         menu.addItem(.separator())
-        menu.addItem(ActionItem("Quit whxx_screenshot") { NSApp.terminate(nil) })
+        menu.addItem(.action("Quit whxx_screenshot") { NSApp.terminate(nil) })
         return menu
     }
 }
 
-/// NSMenuItem with a closure. `key` is shown as ⌘⇧<key> (display only – the global hotkeys do the work).
-private final class ActionItem: NSMenuItem {
-    private let handler: () -> Void
-
-    init(_ title: String, key: String = "", handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: key)
-        if !key.isEmpty { keyEquivalentModifierMask = [.command, .shift] }
-        target = self
+extension NSMenuItem {
+    /// Menu item running a closure. `key` is shown as ⌘⇧<key> (display only – the global hotkeys do the work).
+    static func action(_ title: String, key: String = "", handler: @escaping () -> Void) -> NSMenuItem {
+        let target = MenuAction(handler)
+        let item = NSMenuItem(title: title, action: #selector(MenuAction.fire), keyEquivalent: key)
+        if !key.isEmpty { item.keyEquivalentModifierMask = [.command, .shift] }
+        item.target = target
+        item.representedObject = target // menu items hold their target weakly – keep it alive
+        return item
     }
+}
 
-    required init(coder: NSCoder) { fatalError() }
-
-    @objc private func fire() { handler() }
+private final class MenuAction: NSObject {
+    private let handler: () -> Void
+    init(_ handler: @escaping () -> Void) { self.handler = handler }
+    @objc func fire() { handler() }
 }

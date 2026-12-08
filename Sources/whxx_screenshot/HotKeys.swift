@@ -42,12 +42,13 @@ final class HotKeys: ObservableObject {
         guard !installed else { return }
         installed = true
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        // C callback: runs outside Swift concurrency, so hop to the main actor explicitly.
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hk = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                               nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
             let id = hk.id
-            DispatchQueue.main.async { HotKeys.shared.fire(id) }
+            Task { @MainActor in HotKeys.shared.fire(id) }
             return noErr
         }, 1, &spec, nil, nil)
     }
@@ -67,26 +68,22 @@ enum SystemShortcuts {
         }
     }
 
-    static func set(enabled: Bool) {
+    static func set(enabled: Bool) async {
         for e in entries {
             let plist = """
             <dict><key>enabled</key><\(enabled ? "true" : "false")/><key>value</key><dict>\
             <key>parameters</key><array><integer>\(e.ascii)</integer><integer>\(e.key)</integer>\
             <integer>\(cmdShift)</integer></array><key>type</key><string>standard</string></dict></dict>
             """
-            run("/usr/bin/defaults", ["write", "com.apple.symbolichotkeys", "AppleSymbolicHotKeys",
-                                      "-dict-add", "\(e.id)", plist])
+            await run("/usr/bin/defaults", ["write", "com.apple.symbolichotkeys", "AppleSymbolicHotKeys",
+                                            "-dict-add", "\(e.id)", plist])
         }
-        run("/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings", ["-u"])
+        await run("/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings", ["-u"])
         HotKeys.shared.registerAll()
     }
 
-    private static func run(_ path: String, _ args: [String]) {
+    private static func run(_ path: String, _ args: [String]) async {
         guard FileManager.default.isExecutableFile(atPath: path) else { return }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        try? p.run()
-        p.waitUntilExit()
+        _ = try? await ProcessRunner.run(path, args)
     }
 }

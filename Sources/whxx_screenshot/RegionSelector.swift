@@ -20,7 +20,7 @@ final class RegionSelector {
     func select(hint: String, _ completion: @escaping (RegionSelection?) -> Void) {
         guard windows.isEmpty else { return }
         self.completion = completion
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
 
         let mouse = NSEvent.mouseLocation
         for screen in NSScreen.screens {

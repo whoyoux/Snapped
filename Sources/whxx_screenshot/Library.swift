@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-extension URL {
+nonisolated extension URL {
     var isVideo: Bool { ["mp4", "mov", "m4v"].contains(pathExtension.lowercased()) }
 }
 
@@ -12,7 +12,7 @@ final class Library: ObservableObject {
     @Published private(set) var items: [URL] = []
     private let key = "historyPaths"
 
-    init() {
+    private init() {
         Prefs.registerDefaults()
         let paths = UserDefaults.standard.stringArray(forKey: key) ?? []
         items = paths.map { URL(fileURLWithPath: $0) }
@@ -21,8 +21,7 @@ final class Library: ObservableObject {
 
     /// Drops history entries whose files no longer exist.
     func refresh() {
-        let fm = FileManager.default
-        let existing = items.filter { fm.fileExists(atPath: $0.path) }
+        let existing = items.filter { FileManager.default.fileExists(atPath: $0.path) }
         if existing != items { items = existing; save() }
     }
 
@@ -41,7 +40,7 @@ final class Library: ObservableObject {
     }
 
     func moveToTrash(_ url: URL) {
-        NSWorkspace.shared.recycle([url]) { _, _ in }
+        Task { _ = try? await NSWorkspace.shared.recycle([url]) }
         remove(url)
     }
 
@@ -79,6 +78,7 @@ enum Clipboard {
     }
 }
 
+/// Thumbnails for the history grid. Decoding happens off the main actor; the cache lives on it.
 final class ThumbCache {
     static let shared = ThumbCache()
     private let cache = NSCache<NSURL, NSImage>()
@@ -86,26 +86,27 @@ final class ThumbCache {
     func remove(_ url: URL) { cache.removeObject(forKey: url as NSURL) }
 
     func thumbnail(for url: URL, maxPixel: Int = 480) async -> NSImage? {
-        if let img = cache.object(forKey: url as NSURL) { return img }
-        let cg: CGImage?
+        if let image = cache.object(forKey: url as NSURL) { return image }
+        guard let cg = await Self.decode(url, maxPixel: maxPixel) else { return nil }
+        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        cache.setObject(image, forKey: url as NSURL)
+        return image
+    }
+
+    @concurrent
+    private nonisolated static func decode(_ url: URL, maxPixel: Int) async -> CGImage? {
         if url.isVideo {
-            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-            gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = CGSize(width: maxPixel, height: maxPixel)
-            cg = try? await gen.image(at: CMTime(seconds: 0.1, preferredTimescale: 600)).image
-        } else if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
-            let opts: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixel,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-            ]
-            cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
-        } else {
-            cg = nil
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
+            return try? await generator.image(at: CMTime(seconds: 0.1, preferredTimescale: 600)).image
         }
-        guard let cg else { return nil }
-        let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-        cache.setObject(img, forKey: url as NSURL)
-        return img
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
     }
 }

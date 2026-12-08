@@ -68,7 +68,7 @@ struct HistoryView: View {
             ToolbarItemGroup {
                 Button { Screenshot.capture(.region) } label: { Label("Area", systemImage: "rectangle.dashed") }
                     .help("Capture area (⌘⇧4)")
-                Button { Screenshot.capture(.fullScreen, delay: 0.2) } label: { Label("Screen", systemImage: "display") }
+                Button { Screenshot.capture(.fullScreen, delay: .milliseconds(200)) } label: { Label("Screen", systemImage: "display") }
                     .help("Capture full screen (⌘⇧3)")
                 Button { recorder.toggle() } label: {
                     Label(recorder.state == .recording ? "Stop" : "Record",
@@ -106,7 +106,10 @@ struct HistoryView: View {
 
     private func flash(_ text: String) {
         withAnimation { toast = text }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { withAnimation { toast = nil } }
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            withAnimation { toast = nil }
+        }
     }
 }
 
@@ -164,7 +167,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.recordSystemAudio) private var systemAudio = false
     @AppStorage(Prefs.recordMicrophone) private var microphone = false
     @ObservedObject private var hotKeys = HotKeys.shared
-    @AppStorage(Updater.autoCheckKey) private var autoCheckUpdates = true
+    @AppStorage(Prefs.autoCheckUpdates) private var autoCheckUpdates = true
 
     @AppStorage(Prefs.launchAtLogin) private var launchAtLogin = true
     @AppStorage(Prefs.screenshotFormat) private var screenshotFormat = "avif"
@@ -212,8 +215,10 @@ struct SettingsView: View {
                         Text(systemDisabled ? "disabled – handled by this app" : "enabled – macOS takes them")
                             .foregroundStyle(systemDisabled ? .green : .orange)
                         Button(systemDisabled ? "Restore System Shortcuts" : "Take Over Shortcuts") {
-                            SystemShortcuts.set(enabled: systemDisabled)
-                            systemDisabled = SystemShortcuts.areDisabled
+                            Task {
+                                await SystemShortcuts.set(enabled: systemDisabled)
+                                systemDisabled = SystemShortcuts.areDisabled
+                            }
                         }
                     }
                 }

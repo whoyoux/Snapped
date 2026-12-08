@@ -8,50 +8,38 @@ enum ScreenshotMode { case region, window, fullScreen }
 enum Screenshot {
     private static var busy = false
 
-    static func capture(_ mode: ScreenshotMode, delay: TimeInterval = 0) {
+    static func capture(_ mode: ScreenshotMode, delay: Duration = .zero) {
         guard !busy, Recorder.shared.state != .selecting, Recorder.shared.state != .starting else { return }
         busy = true
 
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("whxx-\(UUID().uuidString).png")
+        let tempPNG = URL.temporaryDirectory.appendingPathComponent("whxx-\(UUID().uuidString).png")
         var args = ["-x", "-t", "png"]
         switch mode {
         case .region: args += ["-i"]          // Space = window mode, Esc = cancel
         case .window: args += ["-i", "-w"]
         case .fullScreen: args += ["-D", "\(displayUnderMouse())"]
         }
-        args.append(url.path)
+        args.append(tempPNG.path)
 
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay) {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            p.arguments = args
-            do { try p.run(); p.waitUntilExit() } catch { NSLog("screencapture: \(error)") }
-            DispatchQueue.main.async {
-                busy = false
-                guard let png = try? Data(contentsOf: url), !png.isEmpty else { return } // cancelled
-                if Prefs.d.bool(forKey: Prefs.copyToClipboard) { Clipboard.copyPNG(png) }
-                Feedback.shutter()
-                save(tempPNG: url)
+        Task {
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            do {
+                try await ProcessRunner.run("/usr/sbin/screencapture", args)
+            } catch {
+                NSLog("screencapture: \(error)")
             }
-        }
-    }
+            busy = false
 
-    /// Writes the final file (compressed per settings) and adds it to the history.
-    private static func save(tempPNG: URL) {
-        let format = Compressor.screenshotFormat
-        let dest = Prefs.newFileURL(prefix: "Screenshot", ext: format.ext)
-        // Reserve the name so a quick second capture doesn't pick the same one.
-        FileManager.default.createFile(atPath: dest.path, contents: nil)
-        DispatchQueue.global(qos: .userInitiated).async {
-            var final = dest
-            if format == .png || !Compressor.encodeImage(png: tempPNG, to: dest, format: format) {
-                // PNG requested, or encoding failed → keep the original PNG.
-                try? FileManager.default.removeItem(at: dest)
-                final = dest.deletingPathExtension().appendingPathExtension("png")
-                try? FileManager.default.moveItem(at: tempPNG, to: final)
-            }
-            try? FileManager.default.removeItem(at: tempPNG)
-            DispatchQueue.main.async { Library.shared.add(final) }
+            guard let png = try? Data(contentsOf: tempPNG), !png.isEmpty else { return } // cancelled
+            if Prefs.d.bool(forKey: Prefs.copyToClipboard) { Clipboard.copyPNG(png) }
+            Feedback.play(.shutter)
+
+            let format = Compressor.screenshotFormat
+            let dest = Prefs.newFileURL(prefix: "Screenshot", ext: format.ext)
+            // Reserve the name so a quick second capture can't pick the same one while we encode.
+            FileManager.default.createFile(atPath: dest.path, contents: nil)
+            let saved = await Compressor.storeScreenshot(png: tempPNG, to: dest, format: format)
+            Library.shared.add(saved)
         }
     }
 
