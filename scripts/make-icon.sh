@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Generates Resources/AppIcon.icns from an SVG (default: design/logo-1-viewfinder.svg)
+# Generates Resources/AppIcon.icns from an SVG (default: design/viewfinder-6-grid.svg)
 # Usage: scripts/make-icon.sh [path/to/logo.svg]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SVG="${1:-design/logo-1-viewfinder.svg}"
+SVG="${1:-design/viewfinder-6-grid.svg}"
 TMP=$(mktemp -d)
 SET="$TMP/AppIcon.iconset"
 mkdir -p "$SET"

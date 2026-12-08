@@ -1,4 +1,4 @@
-<p align="center"><img src="design/logo-1-viewfinder.png" width="160" alt="whxx_screenshot icon"></p>
+<p align="center"><img src="design/icon.png" width="160" alt="whxx_screenshot icon"></p>
 
 # whxx_screenshot
 
@@ -76,7 +76,7 @@ Required repository secrets: `MACOS_CERTIFICATE` (base64 .p12), `MACOS_CERTIFICA
 Icon variants live in `design/`. To switch:
 
 ```sh
-scripts/make-icon.sh design/logo-2-marquee.svg   # regenerates Resources/AppIcon.icns
+scripts/make-icon.sh design/viewfinder-2-midnight.svg   # regenerates Resources/AppIcon.icns
 ```
 
 ## How it works
