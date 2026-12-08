@@ -29,7 +29,7 @@ enum Prefs {
 
     static var d: UserDefaults { .standard }
 
-    /// Folder docelowy (tworzony, jeśli nie istnieje).
+    /// Destination folder (created if missing).
     static var folderURL: URL {
         let path = (d.string(forKey: folderPath) ?? defaultFolder) as NSString
         let url = URL(fileURLWithPath: path.expandingTildeInPath, isDirectory: true)
@@ -37,10 +37,11 @@ enum Prefs {
         return url
     }
 
-    /// Nowa, unikalna ścieżka pliku, np. "Zrzut 2026-12-08 o 14.03.22.png".
+    /// New unique file URL, e.g. "Screenshot 2026-12-08 at 14.03.22.png".
     static func newFileURL(prefix: String, ext: String) -> URL {
         let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd 'o' HH.mm.ss"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         let base = "\(prefix) \(f.string(from: Date()))"
         let folder = folderURL
         var url = folder.appendingPathComponent("\(base).\(ext)")
@@ -70,7 +71,7 @@ enum Feedback {
         NSSound(named: "Tink")?.play()
     }
 
-    /// Wspólne zakończenie: do historii + do schowka + dźwięk.
+    /// Shared finish step: add to history + copy to clipboard + sound.
     static func finished(_ url: URL, sound: () -> Void = shutter) {
         Library.shared.add(url)
         if Prefs.d.bool(forKey: Prefs.copyToClipboard) { Clipboard.copy(url) }
@@ -83,7 +84,7 @@ enum Feedback {
         a.messageText = title
         a.informativeText = message
         a.addButton(withTitle: "OK")
-        if showPrivacy { a.addButton(withTitle: "Otwórz ustawienia prywatności") }
+        if showPrivacy { a.addButton(withTitle: "Open Privacy Settings") }
         if a.runModal() == .alertSecondButtonReturn {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
         }

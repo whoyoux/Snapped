@@ -17,14 +17,14 @@ struct WhxxScreenshotApp: App {
             }
         }
 
-        Window("whxx_screenshot – historia", id: "history") {
+        Window("whxx_screenshot — History", id: "history") {
             HistoryView()
                 .onAppear { AppDelegate.becomeRegularApp() }
         }
         .defaultSize(width: 860, height: 580)
         .defaultLaunchBehavior(.suppressed)
 
-        Window("whxx_screenshot – ustawienia", id: "settings") {
+        Window("whxx_screenshot — Settings", id: "settings") {
             SettingsView()
                 .onAppear { AppDelegate.becomeRegularApp() }
         }
@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         HotKeys.shared.registerAll()
 
-        // Po zamknięciu ostatniego okna znikamy z Docka – zostaje ikonka w pasku menu.
+        // When the last window closes, drop the Dock icon – only the menu bar item remains.
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 let open = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
@@ -67,26 +67,26 @@ struct MenuContent: View {
 
     var body: some View {
         if recorder.state == .recording {
-            Button("Zatrzymaj nagrywanie (\(recorder.elapsedText))") { recorder.stop() }
+            Button("Stop Recording (\(recorder.elapsedText))") { recorder.stop() }
                 .keyboardShortcut("5", modifiers: [.command, .shift])
             Divider()
         }
 
-        Button("Zrzut obszaru") { Screenshot.capture(.region, delay: 0.15) }
+        Button("Capture Area") { Screenshot.capture(.region, delay: 0.15) }
             .keyboardShortcut("4", modifiers: [.command, .shift])
-        Button("Zrzut okna") { Screenshot.capture(.window, delay: 0.15) }
-        Button("Zrzut całego ekranu") { Screenshot.capture(.fullScreen, delay: 0.3) }
+        Button("Capture Window") { Screenshot.capture(.window, delay: 0.15) }
+        Button("Capture Full Screen") { Screenshot.capture(.fullScreen, delay: 0.3) }
             .keyboardShortcut("3", modifiers: [.command, .shift])
 
         if recorder.state == .idle {
-            Button("Nagraj obszar…") { recorder.toggle(delay: 0.15) }
+            Button("Record Area…") { recorder.toggle(delay: 0.15) }
                 .keyboardShortcut("5", modifiers: [.command, .shift])
         }
 
         Divider()
 
         if !library.items.isEmpty {
-            Menu("Ostatnie (klik = kopiuj)") {
+            Menu("Recent (click to copy)") {
                 ForEach(library.items.prefix(8), id: \.self) { url in
                     Button {
                         Clipboard.copy(url)
@@ -97,20 +97,20 @@ struct MenuContent: View {
                 }
             }
         }
-        Button("Historia…") {
+        Button("History…") {
             openWindow(id: "history")
             AppDelegate.becomeRegularApp()
         }
         .keyboardShortcut("h")
-        Button("Otwórz folder") { NSWorkspace.shared.open(Prefs.folderURL) }
-        Button("Ustawienia…") {
+        Button("Open Folder") { NSWorkspace.shared.open(Prefs.folderURL) }
+        Button("Settings…") {
             openWindow(id: "settings")
             AppDelegate.becomeRegularApp()
         }
         .keyboardShortcut(",")
 
         Divider()
-        Button("Zakończ") { NSApp.terminate(nil) }
+        Button("Quit whxx_screenshot") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 }

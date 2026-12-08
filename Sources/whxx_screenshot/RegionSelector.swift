@@ -2,14 +2,14 @@ import AppKit
 
 struct RegionSelection {
     let displayID: CGDirectDisplayID
-    /// Prostokąt w punktach, względem ekranu, początek w lewym górnym rogu (układ ScreenCaptureKit).
+    /// Rect in points, relative to the display, top-left origin (ScreenCaptureKit space).
     let rect: CGRect
-    /// Ten sam prostokąt w globalnych współrzędnych AppKit (do rysowania ramki).
+    /// Same rect in global AppKit coordinates (for drawing the border).
     let globalRect: NSRect
     let scale: CGFloat
 }
 
-/// Pełnoekranowa nakładka: przeciągnij, aby zaznaczyć obszar; klik = cały ekran; Esc = anuluj.
+/// Full-screen overlay: drag to select an area; click = full screen; Esc = cancel.
 final class RegionSelector {
     static let shared = RegionSelector()
     private var windows: [SelectionWindow] = []
@@ -152,7 +152,7 @@ private final class SelectionView: NSView {
     override func mouseUp(with event: NSEvent) {
         current = point(event)
         var r = selection ?? bounds
-        if r.width < 8 || r.height < 8 { r = bounds } // klik bez przeciągania = cały ekran
+        if r.width < 8 || r.height < 8 { r = bounds } // click without dragging = full screen
         let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
         let flipped = CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height)
         let global = r.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)

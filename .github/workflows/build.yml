@@ -1,0 +1,24 @@
+name: Build
+
+# Compile check on every push / PR (ad-hoc signed, no secrets needed).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build
+        env:
+          SIGN_IDENTITY: "-"
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whxx_screenshot-unsigned
+          path: build/whxx_screenshot.app
+          retention-days: 7

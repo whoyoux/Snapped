@@ -6,7 +6,7 @@ extension URL {
     var isVideo: Bool { ["mp4", "mov", "m4v"].contains(pathExtension.lowercased()) }
 }
 
-/// Historia zrobionych zrzutów i nagrań (lista ścieżek do plików w wybranym folderze).
+/// History of captured screenshots and recordings (list of file paths in the chosen folder).
 final class Library: ObservableObject {
     static let shared = Library()
     @Published private(set) var items: [URL] = []
@@ -19,7 +19,7 @@ final class Library: ObservableObject {
         refresh()
     }
 
-    /// Usuwa z historii pliki, których już nie ma na dysku.
+    /// Drops history entries whose files no longer exist.
     func refresh() {
         let fm = FileManager.default
         let existing = items.filter { fm.fileExists(atPath: $0.path) }
@@ -56,7 +56,7 @@ final class Library: ObservableObject {
 }
 
 enum Clipboard {
-    /// Obraz trafia do schowka jako PNG (wklejasz w czat/dokument), nagranie jako plik.
+    /// Images go to the clipboard as PNG data, recordings as a file reference.
     static func copy(_ url: URL) {
         let pb = NSPasteboard.general
         pb.clearContents()

@@ -1,8 +1,8 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Globalne skróty (Carbon RegisterEventHotKey – nie wymaga uprawnień dostępności):
-/// ⌘⇧3 cały ekran · ⌘⇧4 obszar · ⌘⇧5 nagrywanie obszaru (start/stop)
+/// Global shortcuts (Carbon RegisterEventHotKey – no Accessibility permission needed):
+/// ⌘⇧3 full screen · ⌘⇧4 area · ⌘⇧5 record area (start/stop)
 final class HotKeys: ObservableObject {
     static let shared = HotKeys()
 
@@ -51,9 +51,9 @@ final class HotKeys: ObservableObject {
     }
 }
 
-/// Włącza/wyłącza systemowe skróty zrzutów ekranu, żeby nie przechwytywały ⌘⇧3/4/5.
+/// Enables/disables the system screenshot shortcuts so they don't swallow ⌘⇧3/4/5.
 enum SystemShortcuts {
-    // id w com.apple.symbolichotkeys: 28 = ⌘⇧3, 30 = ⌘⇧4, 184 = ⌘⇧5
+    // ids in com.apple.symbolichotkeys: 28 = ⌘⇧3, 30 = ⌘⇧4, 184 = ⌘⇧5
     private static let entries: [(id: Int, ascii: Int, key: Int)] = [(28, 51, 20), (30, 52, 21), (184, 53, 23)]
     private static let cmdShift = 1_179_648
 

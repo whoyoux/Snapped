@@ -2,8 +2,8 @@ import AppKit
 
 enum ScreenshotMode { case region, window, fullScreen }
 
-/// Zrzuty przez /usr/sbin/screencapture – bez pływającej miniaturki i bez opóźnienia.
-/// Plik od razu trafia do wybranego folderu, do schowka i do historii.
+/// Screenshots via /usr/sbin/screencapture – no floating thumbnail, no delay.
+/// The file goes straight to the chosen folder, the clipboard and the history.
 enum Screenshot {
     private static var busy = false
 
@@ -11,10 +11,10 @@ enum Screenshot {
         guard !busy, Recorder.shared.state == .idle || Recorder.shared.state == .recording else { return }
         busy = true
 
-        let url = Prefs.newFileURL(prefix: "Zrzut", ext: "png")
+        let url = Prefs.newFileURL(prefix: "Screenshot", ext: "png")
         var args = ["-x", "-t", "png"]
         switch mode {
-        case .region: args += ["-i"]          // spacja = tryb okna, Esc = anuluj
+        case .region: args += ["-i"]          // Space = window mode, Esc = cancel
         case .window: args += ["-i", "-w"]
         case .fullScreen: args += ["-D", "\(displayUnderMouse())"]
         }
@@ -28,7 +28,7 @@ enum Screenshot {
             DispatchQueue.main.async {
                 busy = false
                 let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-                guard size > 0 else { return } // anulowane
+                guard size > 0 else { return } // cancelled
                 Feedback.finished(url)
             }
         }

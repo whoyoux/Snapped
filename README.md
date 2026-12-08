@@ -1,45 +1,78 @@
+<p align="center"><img src="design/logo-1-viewfinder.png" width="160" alt="whxx_screenshot icon"></p>
+
 # whxx_screenshot
 
-Lekka aplikacja na macOS (pasek menu + okno historii), która zastępuje systemowe narzędzie do zrzutów ekranu.
+A lightweight macOS menu bar app that replaces the built-in screenshot tool.
 
-- **Zrzuty i nagrania zaznaczonego obszaru** – bez pływającej miniaturki i bez opóźnienia.
-- **Od razu do wybranego folderu i do schowka** – zrzut jako obraz PNG, nagranie jako plik `.mp4`.
-- **Historia** – siatka miniatur; dwuklik otwiera, ⌘C kopiuje, Delete przenosi do kosza, przeciągnij do innej apki.
+- **Screenshots and screen recordings of a selected area** – no floating thumbnail, no delay.
+- **Saved straight to your folder and copied to the clipboard** – screenshots as PNG images, recordings as `.mp4` files.
+- **History window** – thumbnail grid; double-click to open, ⌘C to copy, Delete to move to Trash, drag into any app.
 
-## Skróty
+## Download
 
-| Skrót | Akcja |
+Grab the latest signed & notarized `.dmg` from [Releases](https://github.com/whoyoux/whxx_screenshot/releases). Requires macOS 15 or later.
+
+## Shortcuts
+
+| Shortcut | Action |
 |---|---|
-| ⌘⇧4 | Zrzut zaznaczonego obszaru (spacja = tryb okna, Esc = anuluj) |
-| ⌘⇧3 | Zrzut całego ekranu (tego, na którym jest kursor) |
-| ⌘⇧5 | Nagrywanie: zaznacz obszar (klik = cały ekran) → nagrywa; ponownie ⌘⇧5 = stop |
+| ⌘⇧4 | Capture a selected area (Space = window mode, Esc = cancel) |
+| ⌘⇧3 | Capture the full screen (the one under the cursor) |
+| ⌘⇧5 | Record: select an area (click = full screen) → recording starts; ⌘⇧5 again = stop |
 
-Podczas nagrywania obszar ma czerwoną przerywaną ramkę, a pod nim jest przycisk **Stop** z licznikiem (nie pojawiają się na filmie). Czas nagrania widać też w pasku menu.
+While recording, the area gets a red dashed border with a **Stop** button and timer below it (neither shows up in the video). The elapsed time is also shown in the menu bar.
 
-## Instalacja
+## First launch
 
-Wymaga macOS 15+ i Xcode / Command Line Tools.
+1. **Settings → System → Screen Recording → Grant…** – without it, captures only show the wallpaper.
+2. **Settings → Keyboard Shortcuts → Take Over Shortcuts** – disables the system ⌘⇧3/4/5 so they reach this app
+   (**Restore System Shortcuts** reverts it). A log out / log in may be needed.
+
+## Settings
+
+- output folder (default `~/Pictures/Screenshots`), auto-copy to clipboard, sounds, history length
+- recording: 30/60 fps, cursor, system audio, microphone
+- launch at login
+
+## Building from source
+
+Requires Xcode 16+ (Swift 6 toolchain).
 
 ```sh
-./build.sh --install   # buduje i instaluje do ~/Applications, potem uruchamia
+./build.sh             # universal build → build/whxx_screenshot.app
+./build.sh --install   # also installs to ~/Applications and launches it
 ```
 
-Przy pierwszym uruchomieniu:
+`build.sh` signs with the first *Developer ID Application* certificate in your keychain (hardened runtime), or ad-hoc if there is none.
 
-1. **Ustawienia → System → Nagrywanie ekranu → Nadaj…** – bez tego zrzuty pokazują tylko tapetę.
-2. **Ustawienia → Skróty → Przejmij skróty** – wyłącza systemowe ⌘⇧3/4/5, żeby trafiały do tej aplikacji
-   (przycisk „Przywróć systemowe” cofa zmianę). Czasem potrzebne jest ponowne zalogowanie.
+Notarized DMG/ZIP locally:
 
-> Aplikacja jest podpisywana ad-hoc, więc po każdym przebudowaniu macOS może ponownie zapytać o uprawnienie do nagrywania ekranu.
+```sh
+xcrun notarytool store-credentials whxx-notary --apple-id … --team-id … --password …
+./build.sh && NOTARY_PROFILE=whxx-notary scripts/release.sh   # → dist/
+```
 
-## Ustawienia
+## Releases (GitHub Actions)
 
-- folder zapisu (domyślnie `~/Pictures/Screenshots`), kopiowanie do schowka, dźwięki, długość historii
-- nagrywanie: 30/60 fps, kursor, dźwięk systemowy, mikrofon
-- uruchamianie przy logowaniu
+Push a tag and the **Release** workflow builds, signs, notarizes and publishes a GitHub Release with the DMG and ZIP:
 
-## Jak to działa
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
 
-- Zrzuty: systemowe `/usr/sbin/screencapture -i` (bez miniaturki), zapis prosto do folderu.
-- Nagrania: własna nakładka do zaznaczania obszaru + ScreenCaptureKit (`SCStream` z `sourceRect` i `SCRecordingOutput` → H.264 `.mp4`).
-- Skróty globalne: Carbon `RegisterEventHotKey` (bez uprawnień dostępności).
+Required repository secrets: `MACOS_CERTIFICATE` (base64 .p12), `MACOS_CERTIFICATE_PWD`, `KEYCHAIN_PASSWORD`,
+`APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (app-specific password).
+
+## App icon
+
+Icon variants live in `design/`. To switch:
+
+```sh
+scripts/make-icon.sh design/logo-2-marquee.svg   # regenerates Resources/AppIcon.icns
+```
+
+## How it works
+
+- Screenshots: `/usr/sbin/screencapture -i` (no thumbnail), written directly to the output folder.
+- Recordings: custom area-selection overlay + ScreenCaptureKit (`SCStream` with `sourceRect` and `SCRecordingOutput` → H.264 `.mp4`).
+- Global shortcuts: Carbon `RegisterEventHotKey` (no Accessibility permission needed).

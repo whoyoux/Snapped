@@ -2,10 +2,10 @@ import SwiftUI
 import AppKit
 import ServiceManagement
 
-// MARK: - Historia
+// MARK: - History
 
 struct HistoryView: View {
-    enum Filter: String, CaseIterable { case all = "Wszystko", images = "Zrzuty", videos = "Nagrania" }
+    enum Filter: String, CaseIterable { case all = "All", images = "Screenshots", videos = "Recordings" }
 
     @ObservedObject private var library = Library.shared
     @ObservedObject private var recorder = Recorder.shared
@@ -28,9 +28,9 @@ struct HistoryView: View {
         Group {
             if visible.isEmpty {
                 ContentUnavailableView(
-                    "Pusto",
+                    "Nothing here yet",
                     systemImage: "camera.viewfinder",
-                    description: Text("⌘⇧4 – zrzut obszaru   ·   ⌘⇧3 – cały ekran   ·   ⌘⇧5 – nagranie obszaru")
+                    description: Text("⌘⇧4 – capture area   ·   ⌘⇧3 – full screen   ·   ⌘⇧5 – record area")
                 )
             } else {
                 ScrollView {
@@ -60,35 +60,35 @@ struct HistoryView: View {
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Picker("Filtr", selection: $filter) {
+                Picker("Filter", selection: $filter) {
                     ForEach(Filter.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
             }
             ToolbarItemGroup {
-                Button { Screenshot.capture(.region) } label: { Label("Obszar", systemImage: "rectangle.dashed") }
-                    .help("Zrzut obszaru (⌘⇧4)")
-                Button { Screenshot.capture(.fullScreen, delay: 0.2) } label: { Label("Ekran", systemImage: "display") }
-                    .help("Zrzut całego ekranu (⌘⇧3)")
+                Button { Screenshot.capture(.region) } label: { Label("Area", systemImage: "rectangle.dashed") }
+                    .help("Capture area (⌘⇧4)")
+                Button { Screenshot.capture(.fullScreen, delay: 0.2) } label: { Label("Screen", systemImage: "display") }
+                    .help("Capture full screen (⌘⇧3)")
                 Button { recorder.toggle() } label: {
-                    Label(recorder.state == .recording ? "Stop" : "Nagraj",
+                    Label(recorder.state == .recording ? "Stop" : "Record",
                           systemImage: recorder.state == .recording ? "stop.circle.fill" : "record.circle")
                 }
-                .help("Nagraj obszar / zatrzymaj (⌘⇧5)")
+                .help("Record area / stop (⌘⇧5)")
                 Button { NSWorkspace.shared.open(Prefs.folderURL) } label: { Label("Folder", systemImage: "folder") }
-                    .help("Otwórz folder z plikami")
-                Button { confirmClear = true } label: { Label("Wyczyść", systemImage: "clear") }
-                    .help("Wyczyść historię (pliki zostają)")
+                    .help("Open the output folder")
+                Button { confirmClear = true } label: { Label("Clear", systemImage: "clear") }
+                    .help("Clear history (files are kept)")
                     .disabled(library.items.isEmpty)
             }
         }
-        .confirmationDialog("Wyczyścić historię?", isPresented: $confirmClear) {
-            Button("Wyczyść", role: .destructive) { library.clear() }
+        .confirmationDialog("Clear history?", isPresented: $confirmClear) {
+            Button("Clear", role: .destructive) { library.clear() }
         } message: {
-            Text("Pliki w folderze zostaną nietknięte – znikną tylko z tej listy.")
+            Text("Files in the folder stay untouched – they only disappear from this list.")
         }
         .onCopyCommand {
-            if let selection { Clipboard.copy(selection); flash("Skopiowano") }
+            if let selection { Clipboard.copy(selection); flash("Copied") }
             return []
         }
         .onDeleteCommand { if let s = selection { library.moveToTrash(s); selection = nil } }
@@ -96,12 +96,12 @@ struct HistoryView: View {
 
     @ViewBuilder
     private func menu(for url: URL) -> some View {
-        Button("Kopiuj") { Clipboard.copy(url); flash("Skopiowano") }
-        Button("Otwórz") { NSWorkspace.shared.open(url) }
-        Button("Pokaż w Finderze") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        Button("Copy") { Clipboard.copy(url); flash("Copied") }
+        Button("Open") { NSWorkspace.shared.open(url) }
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         Divider()
-        Button("Usuń z historii") { library.remove(url) }
-        Button("Przenieś do kosza", role: .destructive) { library.moveToTrash(url) }
+        Button("Remove from History") { library.remove(url) }
+        Button("Move to Trash", role: .destructive) { library.moveToTrash(url) }
     }
 
     private func flash(_ text: String) {
@@ -139,8 +139,8 @@ struct ThumbView: View {
             HStack(spacing: 4) {
                 Image(systemName: url.isVideo ? "video" : "photo")
                 Text(url.deletingPathExtension().lastPathComponent
-                    .replacingOccurrences(of: "Zrzut ", with: "")
-                    .replacingOccurrences(of: "Nagranie ", with: ""))
+                    .replacingOccurrences(of: "Screenshot ", with: "")
+                    .replacingOccurrences(of: "Recording ", with: ""))
                     .lineLimit(1)
             }
             .font(.caption).foregroundStyle(.secondary)
@@ -151,7 +151,7 @@ struct ThumbView: View {
     }
 }
 
-// MARK: - Ustawienia
+// MARK: - Settings
 
 struct SettingsView: View {
     @AppStorage(Prefs.copyToClipboard) private var copyToClipboard = true
@@ -170,65 +170,65 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Zapis") {
+            Section("Output") {
                 LabeledContent("Folder") {
                     HStack {
                         Text(folderPath.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                             .lineLimit(1).truncationMode(.middle)
-                        Button("Zmień…", action: pickFolder)
-                        Button("Pokaż") { NSWorkspace.shared.open(Prefs.folderURL) }
+                        Button("Change…", action: pickFolder)
+                        Button("Show") { NSWorkspace.shared.open(Prefs.folderURL) }
                     }
                 }
-                Toggle("Kopiuj od razu do schowka", isOn: $copyToClipboard)
-                Toggle("Dźwięki", isOn: $playSound)
-                Stepper("Historia: ostatnie \(historyLimit) pozycji", value: $historyLimit, in: 20...2000, step: 20)
+                Toggle("Copy to clipboard automatically", isOn: $copyToClipboard)
+                Toggle("Sounds", isOn: $playSound)
+                Stepper("History: keep last \(historyLimit) items", value: $historyLimit, in: 20...2000, step: 20)
             }
 
-            Section("Nagrywanie") {
-                Picker("Klatki na sekundę", selection: $fps) {
+            Section("Recording") {
+                Picker("Frame rate", selection: $fps) {
                     Text("30 fps").tag(30)
                     Text("60 fps").tag(60)
                 }
-                Toggle("Pokazuj kursor", isOn: $showsCursor)
-                Toggle("Dźwięk systemowy", isOn: $systemAudio)
-                Toggle("Mikrofon", isOn: $microphone)
+                Toggle("Show cursor", isOn: $showsCursor)
+                Toggle("System audio", isOn: $systemAudio)
+                Toggle("Microphone", isOn: $microphone)
             }
 
-            Section("Skróty klawiszowe") {
-                Text("⌘⇧4 – zrzut obszaru (spacja = okno)  ·  ⌘⇧3 – cały ekran  ·  ⌘⇧5 – nagranie obszaru / stop")
+            Section("Keyboard Shortcuts") {
+                Text("⌘⇧4 – capture area (Space = window)  ·  ⌘⇧3 – full screen  ·  ⌘⇧5 – record area / stop")
                     .font(.callout)
-                LabeledContent("Systemowe ⌘⇧3/4/5") {
+                LabeledContent("System ⌘⇧3/4/5") {
                     HStack {
-                        Text(systemDisabled ? "wyłączone – działa ta apka" : "włączone – przechwytuje system")
+                        Text(systemDisabled ? "disabled – handled by this app" : "enabled – macOS takes them")
                             .foregroundStyle(systemDisabled ? .green : .orange)
-                        Button(systemDisabled ? "Przywróć systemowe" : "Przejmij skróty") {
+                        Button(systemDisabled ? "Restore System Shortcuts" : "Take Over Shortcuts") {
                             SystemShortcuts.set(enabled: systemDisabled)
                             systemDisabled = SystemShortcuts.areDisabled
                         }
                     }
                 }
                 if !hotKeys.failed.isEmpty {
-                    Text("Nie udało się zarejestrować: \(hotKeys.failed.joined(separator: ", "))")
+                    Text("Could not register: \(hotKeys.failed.joined(separator: ", "))")
                         .foregroundStyle(.red).font(.caption)
                 }
-                Text("Jeśli po przejęciu skróty dalej otwierają systemowe narzędzie, wyloguj się i zaloguj ponownie.")
+                Text("If the shortcuts still open the system tool after taking over, log out and back in.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("System") {
-                LabeledContent("Nagrywanie ekranu") {
+                LabeledContent("Screen Recording") {
                     HStack {
-                        Text(hasScreenAccess ? "dozwolone" : "brak uprawnienia")
+                        Text(hasScreenAccess ? "granted" : "not granted")
                             .foregroundStyle(hasScreenAccess ? .green : .red)
                         if !hasScreenAccess {
-                            Button("Nadaj…") {
+                            Button("Grant…") {
                                 CGRequestScreenCaptureAccess()
                                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
                             }
                         }
                     }
                 }
-                Toggle("Uruchamiaj przy logowaniu", isOn: $launchAtLogin)
+                Toggle("Launch at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, on in
                         do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }
                         catch { launchAtLogin = SMAppService.mainApp.status == .enabled }

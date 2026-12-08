@@ -3,7 +3,7 @@ import AVFoundation
 import ScreenCaptureKit
 import SwiftUI
 
-/// Nagrywanie zaznaczonego obszaru ekranu (ScreenCaptureKit + SCRecordingOutput → .mp4).
+/// Records a selected screen area (ScreenCaptureKit + SCRecordingOutput → .mp4).
 final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingOutputDelegate {
     static let shared = Recorder()
 
@@ -19,7 +19,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     private var timer: Timer?
     private var overlay: RecordingOverlay?
 
-    /// ⌘⇧5: start (zaznacz obszar) albo stop.
+    /// ⌘⇧5: start (select an area) or stop.
     func toggle(delay: TimeInterval = 0) {
         switch state {
         case .idle:
@@ -33,7 +33,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     }
 
     private func selectAndStart() {
-        RegionSelector.shared.select(hint: "Nagrywanie: przeciągnij, aby zaznaczyć obszar  ·  klik = cały ekran  ·  Esc = anuluj") { [weak self] sel in
+        RegionSelector.shared.select(hint: "Record: drag to select an area  ·  click = full screen  ·  Esc = cancel") { [weak self] sel in
             guard let self else { return }
             guard let sel else { self.state = .idle; return }
             self.state = .starting
@@ -52,7 +52,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         let wantsMic = d.bool(forKey: Prefs.recordMicrophone)
         if wantsMic, !(await AVCaptureDevice.requestAccess(for: .audio)) {
             await MainActor.run {
-                Feedback.alert("Brak dostępu do mikrofonu", "Nagrywam bez mikrofonu. Dostęp nadasz w Ustawieniach systemowych → Prywatność → Mikrofon.")
+                Feedback.alert("No microphone access", "Recording without the microphone. Grant access in System Settings → Privacy & Security → Microphone.")
             }
         }
         let micAllowed = wantsMic && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
@@ -68,12 +68,12 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         cfg.sourceRect = sel.rect
         var w = sel.rect.width * sel.scale
         var h = sel.rect.height * sel.scale
-        let maxSide: CGFloat = 3840 // limit H.264
+        let maxSide: CGFloat = 3840 // H.264 limit
         if max(w, h) > maxSide {
             let k = maxSide / max(w, h)
             w *= k; h *= k
         }
-        cfg.width = Int(w) & ~1   // H.264 wymaga parzystych wymiarów
+        cfg.width = Int(w) & ~1   // H.264 needs even dimensions
         cfg.height = Int(h) & ~1
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(15, d.integer(forKey: Prefs.recordFPS))))
         cfg.showsCursor = d.bool(forKey: Prefs.recordShowsCursor)
@@ -82,7 +82,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         cfg.captureMicrophone = micAllowed
         cfg.queueDepth = 6
 
-        let url = Prefs.newFileURL(prefix: "Nagranie", ext: "mp4")
+        let url = Prefs.newFileURL(prefix: "Recording", ext: "mp4")
         let rc = SCRecordingOutputConfiguration()
         rc.outputURL = url
         rc.outputFileType = .mp4
@@ -115,7 +115,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         Task {
             if let out = output { try? s.removeRecordingOutput(out) }
             try? await s.stopCapture()
-            // Awaryjnie, gdyby delegat nie zgłosił końca zapisu.
+            // Fallback in case the delegate never reports the end of the recording.
             try? await Task.sleep(for: .seconds(4))
             await MainActor.run { self.finishRecording() }
         }
@@ -128,7 +128,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     }
 
     private func finishRecording() {
-        guard let url = fileURL else { return } // już zakończone
+        guard let url = fileURL else { return } // already finished
         fileURL = nil
         stream = nil
         output = nil
@@ -155,8 +155,8 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         fileURL = nil
         state = .idle
         let denied = !CGPreflightScreenCaptureAccess()
-        Feedback.alert("Nie udało się nagrać",
-                       denied ? "Aplikacja nie ma uprawnienia do nagrywania ekranu." : error.localizedDescription,
+        Feedback.alert("Recording failed",
+                       denied ? "The app doesn't have Screen Recording permission." : error.localizedDescription,
                        showPrivacy: denied)
     }
 
@@ -173,7 +173,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     // MARK: SCStreamDelegate
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        // np. użytkownik zatrzymał udostępnianie z systemowego wskaźnika
+        // e.g. the user stopped sharing from the system indicator
         DispatchQueue.main.async {
             if self.state == .recording { self.stop() }
         }
@@ -182,11 +182,11 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
 
 enum RecorderError: LocalizedError {
     case noDisplay
-    var errorDescription: String? { "Nie znaleziono ekranu do nagrania." }
+    var errorDescription: String? { "No display found to record." }
 }
 
-/// Czerwona ramka wokół nagrywanego obszaru + pływający przycisk „Stop”.
-/// Okna naszej aplikacji są wykluczone z nagrania, więc nie pojawią się na filmie.
+/// Red border around the recorded area + floating Stop button.
+/// Our own windows are excluded from the capture, so they never show up in the video.
 final class RecordingOverlay {
     private let border: NSWindow
     private let panel: NSPanel
@@ -207,7 +207,7 @@ final class RecordingOverlay {
         let size = NSSize(width: 150, height: 34)
         let screen = NSScreen.screens.first { $0.frame.intersects(rect) } ?? NSScreen.main!
         var origin = NSPoint(x: rect.midX - size.width / 2, y: rect.minY - size.height - 10)
-        if origin.y < screen.visibleFrame.minY { origin.y = rect.minY + 10 } // brak miejsca pod spodem → w środku
+        if origin.y < screen.visibleFrame.minY { origin.y = rect.minY + 10 } // no room below → put it inside
         origin.x = min(max(origin.x, screen.frame.minX + 4), screen.frame.maxX - size.width - 4)
 
         panel = NSPanel(contentRect: NSRect(origin: origin, size: size),
@@ -256,6 +256,6 @@ private struct StopPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Zatrzymaj nagrywanie (⌘⇧5)")
+        .help("Stop recording (⌘⇧5)")
     }
 }
