@@ -278,12 +278,13 @@ struct SettingsView: View {
         } footer: {
             Text("A keyboard's Print Screen key usually sends ⌘⇧4. Toolbar and record shortcuts stop a running recording.")
                 .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         Section {
-            LabeledContent("System ⌘⇧3/4/5") {
+            LabeledContent("⌘⇧3/4/5 handled by") {
                 HStack {
-                    Text(systemDisabled ? "handled by Snapped" : "taken by macOS")
+                    Text(systemDisabled ? "Snapped" : "macOS")
                         .foregroundStyle(systemDisabled ? .green : .orange)
                     Button(systemDisabled ? "Give Back to macOS" : "Take Over") {
                         Task {
@@ -291,6 +292,7 @@ struct SettingsView: View {
                             systemDisabled = SystemShortcuts.areDisabled
                         }
                     }
+                    .fixedSize()
                 }
             }
             if !hotKeys.failed.isEmpty {
@@ -300,6 +302,7 @@ struct SettingsView: View {
         } footer: {
             Text("If the shortcuts still open the system tool after taking over, log out and back in.")
                 .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

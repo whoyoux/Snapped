@@ -12,6 +12,29 @@ A lightweight macOS menu bar app that replaces the built-in screenshot tool.
 - **Featherweight** – 4 MB app, 12 MB of memory and 0 % CPU while idle ([numbers](#performance)).
 - **History window** – thumbnail grid; double-click to open, ⌘C to copy, Delete to move to Trash, drag into any app.
 
+<p align="center"><img src="docs/toolbar.png" width="620" alt="Capture toolbar"></p>
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/settings-general.png" alt="Settings – General"></td>
+    <td width="50%"><img src="docs/settings-shortcuts.png" alt="Settings – Shortcuts"></td>
+  </tr>
+  <tr>
+    <td align="center">Settings – everything in four short tabs</td>
+    <td align="center">Map ⌘⇧3/4/5 (and Print Screen) to any action</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/settings-recording.png" alt="Settings – Recording"></td>
+    <td width="50%" align="center"><img src="docs/progress.png" width="320" alt="Progress indicator"></td>
+  </tr>
+  <tr>
+    <td align="center">Recording options: frame rate, compression, clicks, audio</td>
+    <td align="center">Progress indicator in a screen corner while saving and compressing</td>
+  </tr>
+</table>
+
 ## Download
 
 Grab the latest signed & notarized `.dmg` from [Releases](https://github.com/whoyoux/Snapped/releases). Requires macOS 15 or later.
