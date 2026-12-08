@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 /// Global shortcuts (Carbon RegisterEventHotKey – no Accessibility permission needed):
-/// ⌘⇧3 full screen · ⌘⇧4 area · ⌘⇧5 record area (start/stop)
+/// ⌘⇧3 full screen · ⌘⇧4 area · ⌘⇧5 capture toolbar (stops a running recording)
 final class HotKeys: ObservableObject {
     static let shared = HotKeys()
 
@@ -14,7 +14,9 @@ final class HotKeys: ObservableObject {
     private lazy var defs: [Def] = [
         Def(id: 3, key: kVK_ANSI_3, label: "⌘⇧3") { Screenshot.capture(.fullScreen) },
         Def(id: 4, key: kVK_ANSI_4, label: "⌘⇧4") { Screenshot.capture(.region) },
-        Def(id: 5, key: kVK_ANSI_5, label: "⌘⇧5") { Recorder.shared.toggle() },
+        Def(id: 5, key: kVK_ANSI_5, label: "⌘⇧5") {
+            if Recorder.shared.state == .recording { Recorder.shared.stop() } else { CaptureToolbar.shared.toggle() }
+        },
     ]
 
     func registerAll() {

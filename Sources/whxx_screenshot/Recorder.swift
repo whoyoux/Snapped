@@ -19,7 +19,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
     private var timer: Timer?
     private var overlay: RecordingOverlay?
 
-    /// ⌘⇧5: start (select an area) or stop.
+    /// Start recording a selected area, or stop the current recording.
     func toggle(delay: TimeInterval = 0) {
         switch state {
         case .idle:
@@ -32,17 +32,35 @@ final class Recorder: NSObject, ObservableObject, SCStreamDelegate, SCRecordingO
         }
     }
 
+    /// Records the whole screen under the mouse cursor (no area selection).
+    func recordScreen(delay: TimeInterval = 0) {
+        guard state == .idle else { return }
+        state = .selecting
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            let mouse = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main!
+            let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+                ?? CGMainDisplayID()
+            self.begin(RegionSelection(displayID: id, rect: CGRect(origin: .zero, size: screen.frame.size),
+                                       globalRect: screen.frame, scale: screen.backingScaleFactor))
+        }
+    }
+
     private func selectAndStart() {
         RegionSelector.shared.select(hint: "Record: drag to select an area  ·  click = full screen  ·  Esc = cancel") { [weak self] sel in
             guard let self else { return }
             guard let sel else { self.state = .idle; return }
-            self.state = .starting
-            Task {
-                do {
-                    try await self.start(sel)
-                } catch {
-                    await MainActor.run { self.fail(error) }
-                }
+            self.begin(sel)
+        }
+    }
+
+    private func begin(_ sel: RegionSelection) {
+        state = .starting
+        Task {
+            do {
+                try await self.start(sel)
+            } catch {
+                await MainActor.run { self.fail(error) }
             }
         }
     }

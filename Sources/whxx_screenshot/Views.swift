@@ -30,7 +30,7 @@ struct HistoryView: View {
                 ContentUnavailableView(
                     "Nothing here yet",
                     systemImage: "camera.viewfinder",
-                    description: Text("⌘⇧4 – capture area   ·   ⌘⇧3 – full screen   ·   ⌘⇧5 – record area")
+                    description: Text("⌘⇧4 – capture area   ·   ⌘⇧3 – full screen   ·   ⌘⇧5 – capture toolbar")
                 )
             } else {
                 ScrollView {
@@ -195,7 +195,7 @@ struct SettingsView: View {
             }
 
             Section("Keyboard Shortcuts") {
-                Text("⌘⇧4 – capture area (Space = window)  ·  ⌘⇧3 – full screen  ·  ⌘⇧5 – record area / stop")
+                Text("⌘⇧4 – capture area (Space = window)  ·  ⌘⇧3 – full screen  ·  ⌘⇧5 – capture toolbar / stop recording")
                     .font(.callout)
                 LabeledContent("System ⌘⇧3/4/5") {
                     HStack {

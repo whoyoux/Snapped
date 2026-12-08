@@ -12,15 +12,23 @@ A lightweight macOS menu bar app that replaces the built-in screenshot tool.
 
 Grab the latest signed & notarized `.dmg` from [Releases](https://github.com/whoyoux/whxx_screenshot/releases). Requires macOS 15 or later.
 
+## Capture toolbar
+
+Click the menu bar icon (or press ⌘⇧5) to open a floating toolbar, just like the macOS Screenshot app:
+
+**Full Screen · Window · Area** (screenshot) | **Record Screen · Record Area** | **Options** (save folder, clipboard, sounds, mouse pointer, microphone, system audio, frame rate).
+
+Right-click (or ⌥/⌃-click) the menu bar icon for the classic menu: recent captures, history, folder, settings, quit.
+
 ## Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | ⌘⇧4 | Capture a selected area (Space = window mode, Esc = cancel) |
 | ⌘⇧3 | Capture the full screen (the one under the cursor) |
-| ⌘⇧5 | Record: select an area (click = full screen) → recording starts; ⌘⇧5 again = stop |
+| ⌘⇧5 | Show the capture toolbar; while recording: stop |
 
-While recording, the area gets a red dashed border with a **Stop** button and timer below it (neither shows up in the video). The elapsed time is also shown in the menu bar.
+While recording, the area gets a red dashed border with a **Stop** button and timer below it (neither shows up in the video). The elapsed time is also shown in the menu bar – click it to stop.
 
 ## First launch
 

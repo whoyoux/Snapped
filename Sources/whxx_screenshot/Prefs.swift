@@ -54,6 +54,19 @@ enum Prefs {
     }
 }
 
+extension Prefs {
+    static func chooseFolder() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.directoryURL = folderURL
+        if panel.runModal() == .OK, let url = panel.url { d.set(url.path, forKey: folderPath) }
+    }
+}
+
 enum Feedback {
     private static let shutterSound: NSSound? = {
         let path = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
