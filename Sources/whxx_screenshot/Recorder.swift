@@ -179,8 +179,20 @@ final class Recorder: NSObject, ObservableObject {
         }
         // Stay in .finishing (the menu bar shows "Saving…") while the file is being compressed.
         Task {
+            let hud = ActivityHUD.shared
+            var detail = url.sizeDescription
             if Prefs.d.bool(forKey: Prefs.compressRecordings) {
-                await Compressor.compressVideo(at: url)
+                let job = hud.start("Compressing recording…", icon: "film", progress: 0)
+                let sizes = await Compressor.compressVideo(at: url) { fraction in
+                    Task { @MainActor in hud.update(job, progress: fraction) }
+                }
+                detail = sizes.after < sizes.before
+                    ? "\(Int64(sizes.before).fileSize) → \(Int64(sizes.after).fileSize)"
+                    : Int64(sizes.after).fileSize
+                hud.finish(job, title: "Recording saved", detail: detail, url: url)
+            } else {
+                let job = hud.start("Saving recording…", icon: "film")
+                hud.finish(job, title: "Recording saved", detail: detail, url: url)
             }
             state = .idle
             Feedback.finished(url, sound: .tink)

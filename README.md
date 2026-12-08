@@ -6,8 +6,9 @@ A lightweight macOS menu bar app that replaces the built-in screenshot tool.
 
 - **Screenshots and screen recordings of a selected area** – no floating thumbnail, no delay.
 - **Saved straight to your folder and copied to the clipboard** – the clipboard always gets a lossless PNG.
-- **Small files, same quality** – screenshots are saved as AVIF (~5–8× smaller than PNG), recordings are re-encoded
-  to H.264 (~2–3× smaller); both measured at SSIM ≥ 0.996, i.e. visually identical. PNG / HEIC can be picked in Settings.
+- **Small files, same quality, open anywhere** – screenshots are saved as JPEG, recordings are re-encoded to
+  MP4 / H.264 (~3× smaller); both measured at SSIM ≥ 0.996, i.e. visually identical. PNG / HEIC / AVIF can be picked
+  in Settings. A small indicator in a screen corner (configurable) shows saving and compression progress.
 - **History window** – thumbnail grid; double-click to open, ⌘C to copy, Delete to move to Trash, drag into any app.
 
 ## Download
@@ -47,7 +48,7 @@ While recording, the area gets a red dashed border with a **Stop** button and ti
 
 ## Settings
 
-- output folder (default `~/Pictures/Screenshots`), screenshot format (AVIF / HEIC / PNG), recording compression, auto-copy to clipboard, sounds, history length
+- output folder (default `~/Pictures/Screenshots`), screenshot format (JPEG / PNG / HEIC / AVIF), recording compression, progress indicator corner, auto-copy to clipboard, sounds, history length
 - recording: 30/60 fps, cursor, mouse clicks (on by default), system audio, microphone
 - launch at login (on by default)
 

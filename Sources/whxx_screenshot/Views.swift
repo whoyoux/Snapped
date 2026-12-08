@@ -170,7 +170,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.autoCheckUpdates) private var autoCheckUpdates = true
 
     @AppStorage(Prefs.launchAtLogin) private var launchAtLogin = true
-    @AppStorage(Prefs.screenshotFormat) private var screenshotFormat = "avif"
+    @AppStorage(Prefs.screenshotFormat) private var screenshotFormat = "jpeg"
+    @AppStorage(Prefs.hudPosition) private var hudPosition = ActivityHUD.Position.bottomRight.rawValue
     @AppStorage(Prefs.compressRecordings) private var compressRecordings = true
     @State private var systemDisabled = SystemShortcuts.areDisabled
     @State private var hasScreenAccess = CGPreflightScreenCaptureAccess()
@@ -189,7 +190,10 @@ struct SettingsView: View {
                 Picker("Screenshot format", selection: $screenshotFormat) {
                     ForEach(Compressor.ImageFormat.allCases) { Text($0.title).tag($0.rawValue) }
                 }
-                Toggle("Compress recordings (H.264, visually lossless)", isOn: $compressRecordings)
+                Toggle("Compress recordings (MP4 · H.264, visually lossless)", isOn: $compressRecordings)
+                Picker("Progress indicator", selection: $hudPosition) {
+                    ForEach(ActivityHUD.Position.allCases) { Text($0.title).tag($0.rawValue) }
+                }
                 Toggle("Copy to clipboard automatically", isOn: $copyToClipboard)
                 Toggle("Sounds", isOn: $playSound)
                 Stepper("History: keep last \(historyLimit) items", value: $historyLimit, in: 20...2000, step: 20)

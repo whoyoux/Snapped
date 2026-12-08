@@ -4,7 +4,7 @@ enum ScreenshotMode { case region, window, fullScreen }
 
 /// Screenshots via /usr/sbin/screencapture – no floating thumbnail, no delay.
 /// The clipboard gets the lossless PNG right away; the file in the chosen folder is saved in the
-/// configured format (AVIF by default – much smaller, visually identical).
+/// configured format (JPEG by default – much smaller, visually identical).
 enum Screenshot {
     private static var busy = false
 
@@ -23,23 +23,29 @@ enum Screenshot {
 
         Task {
             if delay > .zero { try? await Task.sleep(for: delay) }
+            ActivityHUD.shared.isSuspended = true // keep the indicator out of the screenshot
             do {
                 try await ProcessRunner.run("/usr/sbin/screencapture", args)
             } catch {
                 NSLog("screencapture: \(error)")
             }
+            ActivityHUD.shared.isSuspended = false
             busy = false
 
             guard let png = try? Data(contentsOf: tempPNG), !png.isEmpty else { return } // cancelled
             if Prefs.d.bool(forKey: Prefs.copyToClipboard) { Clipboard.copyPNG(png) }
             Feedback.play(.shutter)
 
+            let hud = ActivityHUD.shared
+            let job = hud.start("Saving screenshot…", icon: "photo")
             let format = Compressor.screenshotFormat
             let dest = Prefs.newFileURL(prefix: "Screenshot", ext: format.ext)
             // Reserve the name so a quick second capture can't pick the same one while we encode.
             FileManager.default.createFile(atPath: dest.path, contents: nil)
             let saved = await Compressor.storeScreenshot(png: tempPNG, to: dest, format: format)
             Library.shared.add(saved)
+            hud.finish(job, title: "Screenshot saved", detail: saved.sizeDescription, url: saved,
+                       linger: .seconds(1.5))
         }
     }
 

@@ -12,7 +12,8 @@ nonisolated enum Prefs {
     static let recordSystemAudio = "recordSystemAudio"
     static let recordMicrophone = "recordMicrophone"
     static let launchAtLogin = "launchAtLogin"
-    static let screenshotFormat = "screenshotFormat"
+    static let screenshotFormat = "screenshotImageFormat" // new key: JPEG became the default
+    static let hudPosition = "hudPosition"
     static let compressRecordings = "compressRecordings"
     static let autoCheckUpdates = "autoCheckUpdates"
 
@@ -32,7 +33,8 @@ nonisolated enum Prefs {
             recordSystemAudio: false,
             recordMicrophone: false,
             launchAtLogin: true,
-            screenshotFormat: Compressor.ImageFormat.avif.rawValue,
+            screenshotFormat: Compressor.ImageFormat.jpeg.rawValue,
+            hudPosition: ActivityHUD.Position.bottomRight.rawValue,
             compressRecordings: true,
             autoCheckUpdates: true,
         ])
@@ -48,7 +50,7 @@ nonisolated enum Prefs {
         return url
     }
 
-    /// New unique file URL in the destination folder, e.g. "Screenshot 2026-12-08 at 14.03.22.avif".
+    /// New unique file URL in the destination folder, e.g. "Screenshot 2026-12-08 at 14.03.22.jpg".
     static func newFileURL(prefix: String, ext: String) -> URL {
         let base = "\(prefix) \(Date().formatted(fileNameStyle))"
         let folder = folderURL
