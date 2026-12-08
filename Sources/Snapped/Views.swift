@@ -176,99 +176,157 @@ struct SettingsView: View {
     @State private var systemDisabled = SystemShortcuts.areDisabled
     @State private var hasScreenAccess = CGPreflightScreenCaptureAccess()
 
-    var body: some View {
-        Form {
-            Section("Output") {
-                LabeledContent("Folder") {
-                    HStack {
-                        Text(folderPath.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                            .lineLimit(1).truncationMode(.middle)
-                        Button("Change…", action: pickFolder)
-                        Button("Show") { NSWorkspace.shared.open(Prefs.folderURL) }
-                    }
-                }
-                Picker("Screenshot format", selection: $screenshotFormat) {
-                    ForEach(Compressor.ImageFormat.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                Toggle("Compress recordings (MP4 · H.264, visually lossless)", isOn: $compressRecordings)
-                Picker("Progress indicator", selection: $hudPosition) {
-                    ForEach(ActivityHUD.Position.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                Toggle("Copy to clipboard automatically", isOn: $copyToClipboard)
-                Toggle("Sounds", isOn: $playSound)
-                Stepper("History: keep last \(historyLimit) items", value: $historyLimit, in: 20...2000, step: 20)
-            }
-
-            Section("Recording") {
-                Picker("Frame rate", selection: $fps) {
-                    Text("30 fps").tag(30)
-                    Text("60 fps").tag(60)
-                }
-                Toggle("Show cursor", isOn: $showsCursor)
-                Toggle("Show mouse clicks", isOn: $showsClicks)
-                    .disabled(!showsCursor)
-                Toggle("System audio", isOn: $systemAudio)
-                Toggle("Microphone", isOn: $microphone)
-            }
-
-            Section("Keyboard Shortcuts") {
-                ForEach(HotKeys.slots) { slot in
-                    HotKeyPicker(slot: slot)
-                }
-                Text("A keyboard's Print Screen key usually sends ⌘⇧4. Toolbar and record shortcuts stop a running recording.")
-                    .font(.caption).foregroundStyle(.secondary)
-                LabeledContent("System ⌘⇧3/4/5") {
-                    HStack {
-                        Text(systemDisabled ? "disabled – handled by this app" : "enabled – macOS takes them")
-                            .foregroundStyle(systemDisabled ? .green : .orange)
-                        Button(systemDisabled ? "Restore System Shortcuts" : "Take Over Shortcuts") {
-                            Task {
-                                await SystemShortcuts.set(enabled: systemDisabled)
-                                systemDisabled = SystemShortcuts.areDisabled
-                            }
-                        }
-                    }
-                }
-                if !hotKeys.failed.isEmpty {
-                    Text("Could not register: \(hotKeys.failed.joined(separator: ", "))")
-                        .foregroundStyle(.red).font(.caption)
-                }
-                Text("If the shortcuts still open the system tool after taking over, log out and back in.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-
-            Section("System") {
-                LabeledContent("Screen Recording") {
-                    HStack {
-                        Text(hasScreenAccess ? "granted" : "not granted")
-                            .foregroundStyle(hasScreenAccess ? .green : .red)
-                        if !hasScreenAccess {
-                            Button("Grant…") {
-                                CGRequestScreenCaptureAccess()
-                                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
-                            }
-                        }
-                    }
-                }
-                LabeledContent("Version") {
-                    HStack {
-                        Text(Updater.shared.currentVersion)
-                        Button("Check for Updates…") { Windows.checkForUpdates() }
-                    }
-                }
-                Toggle("Automatically check for updates", isOn: $autoCheckUpdates)
-                Toggle("Launch at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, on in
-                        LoginItem.set(on)
-                    }
+    enum Tab: String, CaseIterable, Identifiable {
+        case general, recording, shortcuts, about
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+        var icon: String {
+            switch self {
+            case .general: "gearshape"
+            case .recording: "record.circle"
+            case .shortcuts: "keyboard"
+            case .about: "info.circle"
             }
         }
-        .formStyle(.grouped)
+    }
+    @AppStorage("settingsTab") private var tab: Tab = .general
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                ForEach(Tab.allCases) { t in
+                    TabButton(tab: t, selected: tab == t) { tab = t }
+                }
+            }
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+            Divider()
+            switch tab {
+            case .general: page { general }
+            case .recording: page { recording }
+            case .shortcuts: page { shortcuts }
+            case .about: page { about }
+            }
+        }
         .frame(width: 560)
-        .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             hasScreenAccess = CGPreflightScreenCaptureAccess()
             systemDisabled = SystemShortcuts.areDisabled
+        }
+    }
+
+    /// One tab: a grouped form that is exactly as tall as its content (the window follows).
+    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Form { content() }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var general: some View {
+        Section("Saving") {
+            LabeledContent("Folder") {
+                HStack {
+                    Text(folderPath.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                        .lineLimit(1).truncationMode(.middle)
+                    Button("Change…", action: pickFolder)
+                    Button("Show") { NSWorkspace.shared.open(Prefs.folderURL) }
+                }
+            }
+            Picker("Screenshot format", selection: $screenshotFormat) {
+                ForEach(Compressor.ImageFormat.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            Toggle("Copy to clipboard automatically", isOn: $copyToClipboard)
+        }
+        Section("Feedback") {
+            Picker("Progress indicator", selection: $hudPosition) {
+                ForEach(ActivityHUD.Position.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            Toggle("Sounds", isOn: $playSound)
+            Stepper("History: keep last \(historyLimit) items", value: $historyLimit, in: 20...2000, step: 20)
+        }
+        Section {
+            Toggle("Launch at login", isOn: $launchAtLogin)
+                .onChange(of: launchAtLogin) { _, on in LoginItem.set(on) }
+        }
+    }
+
+    @ViewBuilder private var recording: some View {
+        Section("Video") {
+            Picker("Frame rate", selection: $fps) {
+                Text("30 fps").tag(30)
+                Text("60 fps").tag(60)
+            }
+            Toggle("Compress recordings (MP4 · H.264, visually lossless)", isOn: $compressRecordings)
+        }
+        Section("Mouse") {
+            Toggle("Show cursor", isOn: $showsCursor)
+            Toggle("Show mouse clicks", isOn: $showsClicks)
+                .disabled(!showsCursor)
+        }
+        Section("Audio") {
+            Toggle("System audio", isOn: $systemAudio)
+            Toggle("Microphone", isOn: $microphone)
+        }
+    }
+
+    @ViewBuilder private var shortcuts: some View {
+        Section {
+            ForEach(HotKeys.slots) { slot in
+                HotKeyPicker(slot: slot)
+            }
+        } footer: {
+            Text("A keyboard's Print Screen key usually sends ⌘⇧4. Toolbar and record shortcuts stop a running recording.")
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Section {
+            LabeledContent("System ⌘⇧3/4/5") {
+                HStack {
+                    Text(systemDisabled ? "handled by Snapped" : "taken by macOS")
+                        .foregroundStyle(systemDisabled ? .green : .orange)
+                    Button(systemDisabled ? "Give Back to macOS" : "Take Over") {
+                        Task {
+                            await SystemShortcuts.set(enabled: systemDisabled)
+                            systemDisabled = SystemShortcuts.areDisabled
+                        }
+                    }
+                }
+            }
+            if !hotKeys.failed.isEmpty {
+                Text("Could not register: \(hotKeys.failed.joined(separator: ", "))")
+                    .foregroundStyle(.red).font(.caption)
+            }
+        } footer: {
+            Text("If the shortcuts still open the system tool after taking over, log out and back in.")
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var about: some View {
+        Section {
+            LabeledContent("Version") {
+                HStack {
+                    Text(Updater.shared.currentVersion)
+                    Button("Check for Updates…") { Windows.checkForUpdates() }
+                }
+            }
+            Toggle("Automatically check for updates", isOn: $autoCheckUpdates)
+        }
+        Section {
+            LabeledContent("Screen Recording") {
+                HStack {
+                    Text(hasScreenAccess ? "granted" : "not granted")
+                        .foregroundStyle(hasScreenAccess ? .green : .red)
+                    if !hasScreenAccess {
+                        Button("Grant…") {
+                            CGRequestScreenCaptureAccess()
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -279,6 +337,33 @@ struct SettingsView: View {
         panel.canCreateDirectories = true
         panel.directoryURL = Prefs.folderURL
         if panel.runModal() == .OK, let url = panel.url { folderPath = url.path }
+    }
+}
+
+/// Icon + title tab in the settings header (System Settings–style), large hit area.
+private struct TabButton: View {
+    let tab: SettingsView.Tab
+    let selected: Bool
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 18))
+                    .symbolVariant(selected ? .fill : .none)
+                    .frame(height: 22)
+                Text(tab.title).font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(selected ? Color.accentColor : .secondary)
+            .frame(width: 84, height: 50)
+            .background(RoundedRectangle(cornerRadius: 8)
+                .fill(Color.primary.opacity(selected ? 0.1 : hover ? 0.05 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
     }
 }
 
@@ -298,3 +383,4 @@ private struct HotKeyPicker: View {
         .onChange(of: action) { HotKeys.shared.registerAll() }
     }
 }
+

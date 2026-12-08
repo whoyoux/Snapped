@@ -39,7 +39,7 @@ It also checks automatically once a day (can be turned off in Settings).
 | ⌘⇧3 | Capture the full screen (the one under the cursor) |
 | ⌘⇧5 | Show the capture toolbar; while recording: stop |
 
-Each shortcut can be mapped to any action in **Settings → Keyboard Shortcuts** (capture area / full screen / window,
+Each shortcut can be mapped to any action in **Settings → Shortcuts** (capture area / full screen / window,
 capture toolbar, record area / full screen, or nothing). Tip: the Print Screen key on many keyboards sends ⌘⇧4 – map
 ⌘⇧4 to *Show Capture Toolbar* to get the toolbar from Print Screen.
 
@@ -48,8 +48,8 @@ While recording, the area gets a red dashed border with a **Stop** button and ti
 ## First launch
 
 1. **Settings → System → Screen Recording → Grant…** – without it, captures only show the wallpaper.
-2. **Settings → Keyboard Shortcuts → Take Over Shortcuts** – disables the system ⌘⇧3/4/5 so they reach this app
-   (**Restore System Shortcuts** reverts it). A log out / log in may be needed.
+2. **Settings → Shortcuts → Take Over** – disables the system ⌘⇧3/4/5 so they reach this app
+   (**Give Back to macOS** reverts it). A log out / log in may be needed.
 
 ## Settings
 
