@@ -9,6 +9,7 @@ A lightweight macOS menu bar app that replaces the built-in screenshot tool.
 - **Small files, same quality, open anywhere** – screenshots are saved as JPEG, recordings are re-encoded to
   MP4 / H.264 (~3× smaller); both measured at SSIM ≥ 0.996, i.e. visually identical. PNG / HEIC / AVIF can be picked
   in Settings. A small indicator in a screen corner (configurable) shows saving and compression progress.
+- **Featherweight** – 4 MB app, 12 MB of memory and 0 % CPU while idle ([numbers](#performance)).
 - **History window** – thumbnail grid; double-click to open, ⌘C to copy, Delete to move to Trash, drag into any app.
 
 ## Download
@@ -51,6 +52,29 @@ While recording, the area gets a red dashed border with a **Stop** button and ti
 - output folder (default `~/Pictures/Screenshots`), screenshot format (JPEG / PNG / HEIC / AVIF), recording compression, progress indicator corner, auto-copy to clipboard, sounds, history length
 - recording: 30/60 fps, cursor, mouse clicks (on by default), system audio, microphone
 - launch at login (on by default)
+
+## Performance
+
+whxx_screenshot is a native Swift app with no third-party dependencies. It sits in the menu bar doing nothing until you
+press a shortcut: no timers, no polling, no background work.
+
+Measured on an Apple M1 Mac, macOS 27.2, version 1.0.0:
+
+| | |
+|---|---|
+| App size | **4.1 MB** (universal binary 3 MB, of which ~1.2 MB is the icon) |
+| Launch | **~0.15 s** from `open` to running |
+| Memory when idle | **12 MB** (physical footprint, the number Activity Monitor shows) |
+| CPU when idle | **0.0 %** (0.00 s of CPU time over 2 minutes) |
+| Wakeups when idle | **0 / s** |
+| Threads when idle | 3 |
+| Saving a screenshot (3584 × 2084, PNG → JPEG) | **~50 ms**, ~90 MB briefly while encoding, freed right after |
+| Compressing a recording (12.5 s, 3360 × 2100 @ 60 fps) | **5.7 s** (~2× faster than real time), 0.6 s of CPU time, 11 MB peak memory: encoding runs on the Mac's hardware video engine |
+| Recording size after compression | 12.4 MB → **3.9 MB** (SSIM 0.997, visually identical) |
+| Screenshot size | PNG 985 KB → JPEG **597 KB** (SSIM 0.997) |
+
+How it was measured: `footprint <pid>` for memory, `ps -o time` before/after and `top -stats cpu,idlew,power` for idle CPU and
+wakeups, `/usr/bin/time -l` around the app's own `Compressor` code for saving and compression, and `ffmpeg -lavfi ssim` for quality.
 
 ## Building from source
 
