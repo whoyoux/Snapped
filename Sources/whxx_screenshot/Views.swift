@@ -163,6 +163,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.recordSystemAudio) private var systemAudio = false
     @AppStorage(Prefs.recordMicrophone) private var microphone = false
     @ObservedObject private var hotKeys = HotKeys.shared
+    @AppStorage(Updater.autoCheckKey) private var autoCheckUpdates = true
 
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var systemDisabled = SystemShortcuts.areDisabled
@@ -228,6 +229,13 @@ struct SettingsView: View {
                         }
                     }
                 }
+                LabeledContent("Version") {
+                    HStack {
+                        Text(Updater.shared.currentVersion)
+                        Button("Check for Updates…") { Windows.checkForUpdates() }
+                    }
+                }
+                Toggle("Automatically check for updates", isOn: $autoCheckUpdates)
                 Toggle("Launch at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, on in
                         do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() }

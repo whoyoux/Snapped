@@ -24,6 +24,7 @@ enum Prefs {
             recordShowsCursor: true,
             recordSystemAudio: false,
             recordMicrophone: false,
+            Updater.autoCheckKey: true,
         ])
     }
 

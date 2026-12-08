@@ -150,6 +150,7 @@ private struct CaptureToolbarView: View {
             Divider()
             Button("History…") { toolbar.run { Windows.showHistory() } }
             Button("Settings…") { toolbar.run { Windows.showSettings() } }
+            Button("Check for Updates…") { toolbar.run { Windows.checkForUpdates() } }
         } label: {
             Text("Options  \(Image(systemName: "chevron.down"))")
                 .font(.system(size: 12, weight: .medium))

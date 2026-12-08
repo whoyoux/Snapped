@@ -20,6 +20,13 @@ Click the menu bar icon (or press ⌘⇧5) to open a floating toolbar, just like
 
 Right-click (or ⌥/⌃-click) the menu bar icon for the classic menu: recent captures, history, folder, settings, quit.
 
+## Updates
+
+**Check for Updates…** (menu bar right-click menu, toolbar *Options*, or Settings) looks up the latest
+[GitHub Release](https://github.com/whoyoux/whxx_screenshot/releases). If a newer version exists, click **Update**:
+the app downloads the release ZIP, verifies it is signed by the same Developer ID team, replaces itself and relaunches.
+It also checks automatically once a day (can be turned off in Settings).
+
 ## Shortcuts
 
 | Shortcut | Action |

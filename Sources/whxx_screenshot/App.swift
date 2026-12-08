@@ -20,6 +20,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         statusBar = StatusBarController()
         HotKeys.shared.registerAll()
+        if CommandLine.arguments.contains("--update-now") {
+            // Test hook: check and install the latest release without asking.
+            Task {
+                await Updater.shared.check()
+                await MainActor.run {
+                    if case .available(let r) = Updater.shared.phase { Updater.shared.install(r) }
+                }
+            }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { Updater.shared.checkInBackgroundIfDue() }
+        }
         if CommandLine.arguments.contains("--show-toolbar") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { CaptureToolbar.shared.show() }
             // Debug: `--show-toolbar <png>` also renders the toolbar view to a file.
@@ -61,6 +72,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum Windows {
     private static var history: NSWindow?
     private static var settings: NSWindow?
+    private static var updates: NSWindow?
+
+    /// Opens the update window and checks GitHub Releases right away.
+    static func checkForUpdates() {
+        Task { await Updater.shared.check() }
+        showUpdates()
+    }
+
+    static func showUpdates() {
+        show(&updates, title: "Software Update", resizable: false, size: nil) {
+            UpdateView()
+        }
+    }
 
     static func showHistory() {
         show(&history, title: "whxx_screenshot — History", resizable: true, size: NSSize(width: 860, height: 580)) {
@@ -182,6 +206,7 @@ final class StatusBarController: NSObject {
         menu.addItem(ActionItem("History…") { Windows.showHistory() })
         menu.addItem(ActionItem("Open Folder") { NSWorkspace.shared.open(Prefs.folderURL) })
         menu.addItem(ActionItem("Settings…") { Windows.showSettings() })
+        menu.addItem(ActionItem("Check for Updates…") { Windows.checkForUpdates() })
         menu.addItem(.separator())
         menu.addItem(ActionItem("Quit whxx_screenshot") { NSApp.terminate(nil) })
         return menu
