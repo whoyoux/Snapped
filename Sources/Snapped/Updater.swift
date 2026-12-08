@@ -7,7 +7,7 @@ import SwiftUI
 final class Updater: ObservableObject {
     static let shared = Updater()
 
-    nonisolated static let repo = "whoyoux/whxx_screenshot"
+    nonisolated static let repo = "whoyoux/Snapped"
     nonisolated static let teamID = "73SQTP34GN"
     private static let lastCheckKey = "lastUpdateCheck"
 
@@ -46,7 +46,7 @@ final class Updater: ObservableObject {
         do {
             var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("whxx_screenshot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            request.setValue("Snapped/\(currentVersion)", forHTTPHeaderField: "User-Agent")
             request.cachePolicy = .reloadIgnoringLocalCacheData
             let (data, response) = try await URLSession.shared.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -107,7 +107,7 @@ final class Updater: ObservableObject {
     @concurrent
     private nonisolated static func installAndRelaunch(zip downloaded: URL, replacing oldApp: URL, pid: Int32) async throws {
         let fm = FileManager.default
-        let work = URL.temporaryDirectory.appendingPathComponent("whxx-update-\(UUID().uuidString)")
+        let work = URL.temporaryDirectory.appendingPathComponent("snapped-update-\(UUID().uuidString)")
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
         let zip = work.appendingPathComponent("update.zip")
         try fm.moveItem(at: downloaded, to: zip)
@@ -121,17 +121,31 @@ final class Updater: ObservableObject {
         }
         try verifySignature(newApp)
 
+        // The bundle keeps the name it ships with (e.g. Snapped.app), even if the running copy was named differently.
+        let target = oldApp.deletingLastPathComponent().appendingPathComponent(newApp.lastPathComponent)
+        try startSwapScript(in: work, pid: pid, oldApp: oldApp, newApp: newApp, target: target)
+    }
+
+    /// Writes and starts a helper script: waits for `pid` to quit, replaces `oldApp` with `newApp` at `target`
+    /// (restoring the old bundle if anything fails), then opens the result.
+    nonisolated static func startSwapScript(in work: URL, pid: Int32, oldApp: URL, newApp: URL, target: URL) throws {
         let script = work.appendingPathComponent("install.sh")
         try """
         #!/bin/sh
-        # wait for the running app to quit, swap bundles, relaunch
+        # $1 pid  $2 old app  $3 new app  $4 work dir  $5 target path
         while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+        if [ "$5" != "$2" ] && [ -e "$5" ]; then mv "$5" "$4/previous.app"; fi
         if mv "$2" "$4/old.app"; then
-            if mv "$3" "$2"; then rm -rf "$4/old.app"; else mv "$4/old.app" "$2"; fi
+            if mv "$3" "$5"; then
+                rm -rf "$4/old.app" "$4/previous.app"
+                open "$5"
+                exit 0
+            fi
+            mv "$4/old.app" "$2"
         fi
         open "$2"
         """.write(to: script, atomically: true, encoding: .utf8)
-        try ProcessRunner.launch("/bin/sh", [script.path, "\(pid)", oldApp.path, newApp.path, work.path])
+        try ProcessRunner.launch("/bin/sh", [script.path, "\(pid)", oldApp.path, newApp.path, work.path, target.path])
     }
 
     /// The new bundle must be validly signed by our Developer ID team.
@@ -219,7 +233,7 @@ struct UpdateView: View {
         switch updater.phase {
         case .idle, .checking: "Checking for updates…"
         case .upToDate: "You're up to date"
-        case .available(let r): "whxx_screenshot \(r.version) is available"
+        case .available(let r): "Snapped \(r.version) is available"
         case .downloading: "Downloading update…"
         case .installing: "Installing…"
         case .failed: "Update failed"

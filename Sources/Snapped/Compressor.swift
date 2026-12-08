@@ -101,7 +101,7 @@ nonisolated enum Compressor {
                 try? fm.removeItem(at: tmp)
             }
         } catch {
-            NSLog("whxx: video compression failed: \(error)")
+            NSLog("Snapped: video compression failed: \(error)")
             try? fm.removeItem(at: tmp)
         }
         return (before, fileSize(url))
@@ -165,7 +165,7 @@ nonisolated enum Compressor {
 
         await withTaskGroup(of: Void.self) { group in
             for (index, pump) in pumps.enumerated() {
-                group.addTask { await pump.run(label: "whxx.compress.\(index)") }
+                group.addTask { await pump.run(label: "snapped.compress.\(index)") }
             }
         }
 

@@ -1,8 +1,10 @@
-<p align="center"><img src="Resources/AppIcon.png" width="160" alt="whxx_screenshot icon"></p>
+<p align="center"><img src="Resources/AppIcon.png" width="160" alt="Snapped icon"></p>
 
-# whxx_screenshot
+# Snapped
 
 A lightweight macOS menu bar app that replaces the built-in screenshot tool.
+
+*Formerly whxx_screenshot – updating from it renames the app to Snapped automatically; settings and permissions are kept.*
 
 - **Screenshots and screen recordings of a selected area** – no floating thumbnail, no delay.
 - **Saved straight to your folder and copied to the clipboard** – the clipboard always gets a lossless PNG.
@@ -14,7 +16,7 @@ A lightweight macOS menu bar app that replaces the built-in screenshot tool.
 
 ## Download
 
-Grab the latest signed & notarized `.dmg` from [Releases](https://github.com/whoyoux/whxx_screenshot/releases). Requires macOS 15 or later.
+Grab the latest signed & notarized `.dmg` from [Releases](https://github.com/whoyoux/Snapped/releases). Requires macOS 15 or later.
 
 ## Capture toolbar
 
@@ -27,7 +29,7 @@ Right-click (or ⌥/⌃-click) the menu bar icon for the classic menu: recent ca
 ## Updates
 
 **Check for Updates…** (menu bar right-click menu, toolbar *Options*, or Settings) looks up the latest
-[GitHub Release](https://github.com/whoyoux/whxx_screenshot/releases). If a newer version exists, click **Update**:
+[GitHub Release](https://github.com/whoyoux/Snapped/releases). If a newer version exists, click **Update**:
 the app downloads the release ZIP, verifies it is signed by the same Developer ID team, replaces itself and relaunches.
 It also checks automatically once a day (can be turned off in Settings).
 
@@ -55,7 +57,7 @@ While recording, the area gets a red dashed border with a **Stop** button and ti
 
 ## Performance
 
-whxx_screenshot is a native Swift app with no third-party dependencies. It sits in the menu bar doing nothing until you
+Snapped is a native Swift app with no third-party dependencies. It sits in the menu bar doing nothing until you
 press a shortcut: no timers, no polling, no background work.
 
 Measured on an Apple M1 Mac, macOS 27.2, version 1.0.0:
@@ -81,7 +83,7 @@ wakeups, `/usr/bin/time -l` around the app's own `Compressor` code for saving an
 Requires Xcode 16+ (Swift 6 toolchain).
 
 ```sh
-./build.sh             # universal build → build/whxx_screenshot.app
+./build.sh             # universal build → build/Snapped.app
 ./build.sh --install   # also installs to ~/Applications and launches it
 ```
 
@@ -90,8 +92,8 @@ Requires Xcode 16+ (Swift 6 toolchain).
 Notarized DMG/ZIP locally:
 
 ```sh
-xcrun notarytool store-credentials whxx-notary --apple-id … --team-id … --password …
-./build.sh && NOTARY_PROFILE=whxx-notary scripts/release.sh   # → dist/
+xcrun notarytool store-credentials notary --apple-id … --team-id … --password …
+./build.sh && NOTARY_PROFILE=notary scripts/release.sh   # → dist/
 ```
 
 ## Releases (GitHub Actions)

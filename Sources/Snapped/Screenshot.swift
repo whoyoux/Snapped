@@ -12,7 +12,7 @@ enum Screenshot {
         guard !busy, Recorder.shared.state != .selecting, Recorder.shared.state != .starting else { return }
         busy = true
 
-        let tempPNG = URL.temporaryDirectory.appendingPathComponent("whxx-\(UUID().uuidString).png")
+        let tempPNG = URL.temporaryDirectory.appendingPathComponent("snapped-\(UUID().uuidString).png")
         var args = ["-x", "-t", "png"]
         switch mode {
         case .region: args += ["-i"]          // Space = window mode, Esc = cancel

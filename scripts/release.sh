@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Notarizes build/whxx_screenshot.app and produces dist/whxx_screenshot-<version>.{dmg,zip}
+# Notarizes build/Snapped.app and produces dist/Snapped-<version>.{dmg,zip}
 # Run ./build.sh first (signed with a Developer ID certificate).
 #
 # Notary credentials – one of:
@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NAME=whxx_screenshot
+NAME=Snapped
 APP="build/$NAME.app"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
 IDENTITY=$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)$/\1/p' | head -1)

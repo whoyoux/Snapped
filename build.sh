@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds build/whxx_screenshot.app (universal: arm64 + x86_64).
+# Builds build/Snapped.app (universal: arm64 + x86_64).
 #
 # Usage: ./build.sh            – build + sign
 #        ./build.sh --install  – also copy to ~/Applications and launch
@@ -11,7 +11,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-NAME=whxx_screenshot
+NAME=Snapped
+# Kept from the app's original name: changing it would reset Screen Recording permission, settings and login item.
 BUNDLE_ID=com.whoyoux.whxx-screenshot
 
 VERSION="${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}"
@@ -60,11 +61,11 @@ PLIST
 
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
     echo "==> Signing ad-hoc (no Developer ID certificate found)"
-    codesign --force --sign - --entitlements whxx_screenshot.entitlements "$APP"
+    codesign --force --sign - --entitlements Snapped.entitlements "$APP"
 else
     echo "==> Signing with: $SIGN_IDENTITY"
     codesign --force --options runtime --timestamp \
-        --entitlements whxx_screenshot.entitlements --sign "$SIGN_IDENTITY" "$APP"
+        --entitlements Snapped.entitlements --sign "$SIGN_IDENTITY" "$APP"
 fi
 codesign --verify --strict --verbose=1 "$APP"
 echo "Built: $PWD/$APP"

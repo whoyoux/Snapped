@@ -70,7 +70,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "whxx_screenshot ${TAG#v}" --generate-notes
+            gh release create "$TAG" dist/* --title "Snapped ${TAG#v}" --generate-notes
           fi
 
       - name: Clean up keychain

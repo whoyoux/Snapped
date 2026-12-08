@@ -3,7 +3,7 @@ import AppKit
 import Combine
 
 @main
-struct WhxxScreenshotApp: App {
+struct SnappedApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
 
     var body: some Scene {
@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowCloseObserver: (any NSObjectProtocol)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if AppRename.migrateIfNeeded() { return }
         Prefs.registerDefaults()
         NSApp.setActivationPolicy(.accessory)
         statusBar = StatusBarController(recorder: .shared)
@@ -69,13 +70,13 @@ enum Windows {
     }
 
     static func showHistory() {
-        show(&history, title: "whxx_screenshot — History", resizable: true, size: NSSize(width: 860, height: 580)) {
+        show(&history, title: "Snapped — History", resizable: true, size: NSSize(width: 860, height: 580)) {
             HistoryView()
         }
     }
 
     static func showSettings() {
-        show(&settings, title: "whxx_screenshot — Settings", resizable: false, size: nil) { SettingsView() }
+        show(&settings, title: "Snapped — Settings", resizable: false, size: nil) { SettingsView() }
     }
 
     private static func show<V: View>(_ window: inout NSWindow?, title: String, resizable: Bool, size: NSSize?,
@@ -113,7 +114,7 @@ final class StatusBarController: NSObject {
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.imagePosition = .imageLeading
-            button.toolTip = "whxx_screenshot — click for capture options, right-click for menu"
+            button.toolTip = "Snapped — click for capture options, right-click for menu"
         }
         recorder.$state
             .combineLatest(recorder.$elapsedText)
@@ -131,7 +132,7 @@ final class StatusBarController: NSObject {
         case .finishing: "hourglass"
         default: "camera.viewfinder"
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "whxx_screenshot")
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Snapped")
         image?.isTemplate = true
         button.image = image
         button.title = switch state {
@@ -200,7 +201,7 @@ final class StatusBarController: NSObject {
         menu.addItem(.action("Settings…") { Windows.showSettings() })
         menu.addItem(.action("Check for Updates…") { Windows.checkForUpdates() })
         menu.addItem(.separator())
-        menu.addItem(.action("Quit whxx_screenshot") { NSApp.terminate(nil) })
+        menu.addItem(.action("Quit Snapped") { NSApp.terminate(nil) })
         return menu
     }
 }

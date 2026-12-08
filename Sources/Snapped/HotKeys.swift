@@ -26,7 +26,7 @@ final class HotKeys: ObservableObject {
         var failed: [String] = []
         for d in defs {
             var ref: EventHotKeyRef?
-            let hkID = EventHotKeyID(signature: OSType(0x5748_5858), id: d.id) // 'WHXX'
+            let hkID = EventHotKeyID(signature: OSType(0x534E_4150), id: d.id) // 'SNAP'
             let status = RegisterEventHotKey(UInt32(d.key), UInt32(cmdKey | shiftKey), hkID,
                                              GetApplicationEventTarget(), 0, &ref)
             if status == noErr, let ref { refs[d.id] = ref } else { failed.append(d.label) }
