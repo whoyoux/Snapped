@@ -1,0 +1,90 @@
+import AppKit
+import Carbon.HIToolbox
+
+/// Globalne skróty (Carbon RegisterEventHotKey – nie wymaga uprawnień dostępności):
+/// ⌘⇧3 cały ekran · ⌘⇧4 obszar · ⌘⇧5 nagrywanie obszaru (start/stop)
+final class HotKeys: ObservableObject {
+    static let shared = HotKeys()
+
+    @Published private(set) var failed: [String] = []
+    private var refs: [UInt32: EventHotKeyRef] = [:]
+    private var installed = false
+
+    private struct Def { let id: UInt32; let key: Int; let label: String; let action: () -> Void }
+    private lazy var defs: [Def] = [
+        Def(id: 3, key: kVK_ANSI_3, label: "⌘⇧3") { Screenshot.capture(.fullScreen) },
+        Def(id: 4, key: kVK_ANSI_4, label: "⌘⇧4") { Screenshot.capture(.region) },
+        Def(id: 5, key: kVK_ANSI_5, label: "⌘⇧5") { Recorder.shared.toggle() },
+    ]
+
+    func registerAll() {
+        installHandler()
+        refs.values.forEach { UnregisterEventHotKey($0) }
+        refs.removeAll()
+        var failed: [String] = []
+        for d in defs {
+            var ref: EventHotKeyRef?
+            let hkID = EventHotKeyID(signature: OSType(0x5748_5858), id: d.id) // 'WHXX'
+            let status = RegisterEventHotKey(UInt32(d.key), UInt32(cmdKey | shiftKey), hkID,
+                                             GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let ref { refs[d.id] = ref } else { failed.append(d.label) }
+        }
+        self.failed = failed
+    }
+
+    fileprivate func fire(_ id: UInt32) {
+        defs.first { $0.id == id }?.action()
+    }
+
+    private func installHandler() {
+        guard !installed else { return }
+        installed = true
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var hk = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                              nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
+            let id = hk.id
+            DispatchQueue.main.async { HotKeys.shared.fire(id) }
+            return noErr
+        }, 1, &spec, nil, nil)
+    }
+}
+
+/// Włącza/wyłącza systemowe skróty zrzutów ekranu, żeby nie przechwytywały ⌘⇧3/4/5.
+enum SystemShortcuts {
+    // id w com.apple.symbolichotkeys: 28 = ⌘⇧3, 30 = ⌘⇧4, 184 = ⌘⇧5
+    private static let entries: [(id: Int, ascii: Int, key: Int)] = [(28, 51, 20), (30, 52, 21), (184, 53, 23)]
+    private static let cmdShift = 1_179_648
+
+    static var areDisabled: Bool {
+        guard let dict = UserDefaults(suiteName: "com.apple.symbolichotkeys")?
+            .dictionary(forKey: "AppleSymbolicHotKeys") else { return false }
+        return entries.allSatisfy { e in
+            (dict["\(e.id)"] as? [String: Any])?["enabled"] as? Bool == false
+        }
+    }
+
+    static func set(enabled: Bool) {
+        for e in entries {
+            let plist = """
+            <dict><key>enabled</key><\(enabled ? "true" : "false")/><key>value</key><dict>\
+            <key>parameters</key><array><integer>\(e.ascii)</integer><integer>\(e.key)</integer>\
+            <integer>\(cmdShift)</integer></array><key>type</key><string>standard</string></dict></dict>
+            """
+            run("/usr/bin/defaults", ["write", "com.apple.symbolichotkeys", "AppleSymbolicHotKeys",
+                                      "-dict-add", "\(e.id)", plist])
+        }
+        run("/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings", ["-u"])
+        HotKeys.shared.registerAll()
+    }
+
+    private static func run(_ path: String, _ args: [String]) {
+        guard FileManager.default.isExecutableFile(atPath: path) else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        try? p.run()
+        p.waitUntilExit()
+    }
+}
