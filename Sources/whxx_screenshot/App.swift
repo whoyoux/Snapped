@@ -20,31 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         statusBar = StatusBarController()
         HotKeys.shared.registerAll()
-        if CommandLine.arguments.contains("--update-now") {
-            // Test hook: check and install the latest release without asking.
-            Task {
-                await Updater.shared.check()
-                await MainActor.run {
-                    if case .available(let r) = Updater.shared.phase { Updater.shared.install(r) }
-                }
-            }
-        } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { Updater.shared.checkInBackgroundIfDue() }
-        }
-        if CommandLine.arguments.contains("--show-toolbar") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { CaptureToolbar.shared.show() }
-            // Debug: `--show-toolbar <png>` also renders the toolbar view to a file.
-            if let i = CommandLine.arguments.firstIndex(of: "--show-toolbar"), i + 1 < CommandLine.arguments.count {
-                let out = CommandLine.arguments[i + 1]
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    if let v = NSApp.windows.first(where: { $0 is ToolbarPanel })?.contentView,
-                       let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-                        v.cacheDisplay(in: v.bounds, to: rep)
-                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
-                    }
-                }
-            }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { Updater.shared.checkInBackgroundIfDue() }
 
         // When the last window closes, drop the Dock icon – only the menu bar item remains.
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in

@@ -1,4 +1,4 @@
-<p align="center"><img src="design/icon.png" width="160" alt="whxx_screenshot icon"></p>
+<p align="center"><img src="Resources/AppIcon.png" width="160" alt="whxx_screenshot icon"></p>
 
 # whxx_screenshot
 
@@ -78,13 +78,6 @@ git tag v0.2.0 && git push origin v0.2.0
 Required repository secrets: `MACOS_CERTIFICATE` (base64 .p12), `MACOS_CERTIFICATE_PWD`, `KEYCHAIN_PASSWORD`,
 `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (app-specific password).
 
-## App icon
-
-Icon variants live in `design/`. To switch:
-
-```sh
-scripts/make-icon.sh design/viewfinder-2-midnight.svg   # regenerates Resources/AppIcon.icns
-```
 
 ## How it works
 
