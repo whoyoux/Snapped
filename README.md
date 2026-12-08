@@ -47,7 +47,7 @@ While recording, the area gets a red dashed border with a **Stop** button and ti
 
 ## First launch
 
-1. **Settings → System → Screen Recording → Grant…** – without it, captures only show the wallpaper.
+1. **Settings → About → Screen Recording → Grant…** – without it, captures only show the wallpaper.
 2. **Settings → Shortcuts → Take Over** – disables the system ⌘⇧3/4/5 so they reach this app
    (**Give Back to macOS** reverts it). A log out / log in may be needed.
 
