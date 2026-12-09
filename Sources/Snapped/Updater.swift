@@ -44,30 +44,64 @@ final class Updater: ObservableObject {
     func check() async {
         phase = .checking
         do {
-            var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("Snapped/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 200 else { throw UpdateError.message("GitHub returned status \(status).") }
-
-            let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
+            let release = try await Self.fetchLatest(userAgent: "Snapped/\(currentVersion)")
             Prefs.d.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
-
-            let latest = release.tagName.hasPrefix("v") ? String(release.tagName.dropFirst()) : release.tagName
-            guard Self.isNewer(latest, than: currentVersion) else {
-                phase = .upToDate
-                return
-            }
-            guard let zip = release.assets.first(where: { $0.name.hasSuffix(".zip") }) else {
-                throw UpdateError.message("Release \(release.tagName) has no .zip download.")
-            }
-            phase = .available(Release(version: latest, notes: release.body ?? "",
-                                       zipURL: zip.downloadURL, pageURL: release.htmlURL))
+            phase = Self.isNewer(release.version, than: currentVersion) ? .available(release) : .upToDate
         } catch {
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// Asks the GitHub API first (it has the release notes). The API allows only 60 anonymous requests
+    /// an hour per IP address, so on shared networks (offices, VPNs) it often answers 403 – then we fall
+    /// back to the plain `releases/latest` page redirect, which isn't rate-limited.
+    @concurrent
+    private nonisolated static func fetchLatest(userAgent: String) async throws -> Release {
+        do {
+            return try await fetchFromAPI(userAgent: userAgent)
+        } catch {
+            do {
+                return try await fetchFromRedirect(userAgent: userAgent)
+            } catch {
+                throw UpdateError.message("Couldn't reach GitHub (\(error.localizedDescription)). Check your connection or download the update manually.")
+            }
+        }
+    }
+
+    private nonisolated static func fetchFromAPI(userAgent: String) async throws -> Release {
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 15
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw UpdateError.message("GitHub API returned status \(status).") }
+
+        let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
+        let version = release.tagName.hasPrefix("v") ? String(release.tagName.dropFirst()) : release.tagName
+        guard let zip = release.assets.first(where: { $0.name.hasSuffix(".zip") }) else {
+            throw UpdateError.message("Release \(release.tagName) has no .zip download.")
+        }
+        return Release(version: version, notes: release.body ?? "", zipURL: zip.downloadURL, pageURL: release.htmlURL)
+    }
+
+    /// `github.com/<repo>/releases/latest` redirects to `…/releases/tag/v1.2.3`; the zip name follows the release script.
+    private nonisolated static func fetchFromRedirect(userAgent: String) async throws -> Release {
+        var request = URLRequest(url: URL(string: "https://github.com/\(repo)/releases/latest")!)
+        request.httpMethod = "HEAD"
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 15
+        let (_, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200, let page = response.url, page.deletingLastPathComponent().lastPathComponent == "tag" else {
+            throw UpdateError.message("GitHub returned status \(status)")
+        }
+        let tag = page.lastPathComponent
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let zip = URL(string: "https://github.com/\(repo)/releases/download/\(tag)/Snapped-\(version).zip")!
+        return Release(version: version, notes: "", zipURL: zip, pageURL: page)
     }
 
     nonisolated static func isNewer(_ a: String, than b: String) -> Bool {
@@ -91,7 +125,9 @@ final class Updater: ObservableObject {
         phase = .downloading
         Task {
             do {
-                let (downloaded, _) = try await URLSession.shared.download(from: release.zipURL)
+                let (downloaded, response) = try await URLSession.shared.download(from: release.zipURL)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard status == 200 else { throw UpdateError.message("Download failed (GitHub returned status \(status)).") }
                 phase = .installing
                 try await Self.installAndRelaunch(zip: downloaded, replacing: appURL,
                                                   pid: ProcessInfo.processInfo.processIdentifier)

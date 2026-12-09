@@ -122,6 +122,8 @@ final class Recorder: NSObject, ObservableObject {
         output = out
         fileURL = url
         try await s.startCapture()
+        Log.write("Recording started: \(cfg.width)×\(cfg.height) @\(d.integer(forKey: Prefs.recordFPS)) fps, "
+                  + "system audio \(cfg.capturesAudio), mic \(micAllowed), cursor \(cfg.showsCursor), clicks \(clickOverlay != nil)")
 
         state = .recording
         overlay = RecordingOverlay(rect: sel.globalRect)
@@ -133,10 +135,13 @@ final class Recorder: NSObject, ObservableObject {
         guard state == .recording, let s = stream else { return }
         state = .finishing
         tearDownOverlays()
-        let out = output
         Task {
-            if let out { try? s.removeRecordingOutput(out) }
-            try? await s.stopCapture()
+            // Stopping the stream finalizes the recording output; the delegate then reports the result.
+            do {
+                try await s.stopCapture()
+            } catch {
+                Log.write("stopCapture failed: \(Log.describe(error))")
+            }
             // Fallback in case the delegate never reports the end of the recording.
             try? await Task.sleep(for: .seconds(4))
             finishRecording()
@@ -200,6 +205,33 @@ final class Recorder: NSObject, ObservableObject {
     }
 
     private func fail(_ error: any Error) {
+        Log.write("Recording failed (state \(state)): \(Log.describe(error))")
+        // A failure reported after the recording was already saved changes nothing.
+        guard state != .idle || fileURL != nil else { return }
+        // Failing while stopping: the file is often fine anyway – keep it if it plays.
+        if state == .finishing || state == .recording, let url = fileURL {
+            Task {
+                if await Self.isPlayable(url) {
+                    Log.write("Kept the recording despite the error: \(url.lastPathComponent)")
+                    finishRecording()
+                } else {
+                    discard(error)
+                }
+            }
+            return
+        }
+        discard(error)
+    }
+
+    private nonisolated static func isPlayable(_ url: URL) async -> Bool {
+        guard (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0) ?? 0 > 0 else { return false }
+        let asset = AVURLAsset(url: url)
+        guard let duration = try? await asset.load(.duration), duration.seconds > 0,
+              let tracks = try? await asset.loadTracks(withMediaType: .video) else { return false }
+        return !tracks.isEmpty
+    }
+
+    private func discard(_ error: any Error) {
         tearDownOverlays()
         stream = nil
         output = nil
@@ -208,7 +240,8 @@ final class Recorder: NSObject, ObservableObject {
         state = .idle
         let denied = !CGPreflightScreenCaptureAccess()
         Feedback.alert("Recording failed",
-                       denied ? "The app doesn't have Screen Recording permission." : error.localizedDescription,
+                       denied ? "The app doesn't have Screen Recording permission."
+                              : "\(error.localizedDescription)\n\n\(Log.describe(error))\nDetails are in ~/Library/Logs/Snapped.log.",
                        showPrivacy: denied)
     }
 }
@@ -226,6 +259,7 @@ extension Recorder: SCRecordingOutputDelegate, SCStreamDelegate {
     nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {
         // e.g. the user stopped sharing from the system indicator
         Task { @MainActor in
+            Log.write("Stream stopped with error: \(Log.describe(error))")
             if self.state == .recording { self.stop() }
         }
     }

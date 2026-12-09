@@ -152,3 +152,37 @@ nonisolated enum ProcessRunner {
         try process.run()
     }
 }
+
+/// Tiny append-only diagnostics log at ~/Library/Logs/Snapped.log (kept under ~200 KB).
+nonisolated enum Log {
+    static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Snapped.log")
+
+    static func write(_ message: String) {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let os = ProcessInfo.processInfo.operatingSystemVersionString
+        let line = "\(Date().ISO8601Format()) [\(version), macOS \(os)] \(message)\n"
+        let fm = FileManager.default
+        if let size = try? fm.attributesOfItem(atPath: url.path)[.size] as? Int, size > 200_000 {
+            try? fm.removeItem(at: url)
+        }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+        } else {
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+
+    /// "SCStreamErrorDomain -3821: …", including the underlying error if there is one.
+    static func describe(_ error: any Error) -> String {
+        let e = error as NSError
+        var text = "\(e.domain) \(e.code): \(e.localizedDescription)"
+        if let reason = e.localizedFailureReason { text += " (\(reason))" }
+        if let under = e.userInfo[NSUnderlyingErrorKey] as? NSError {
+            text += " ← \(under.domain) \(under.code): \(under.localizedDescription)"
+        }
+        return text
+    }
+}
